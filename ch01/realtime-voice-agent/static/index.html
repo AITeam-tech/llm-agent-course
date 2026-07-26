@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Qwen 语音对话 Demo</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f5f5; color: #333; height: 100vh; display: flex; justify-content: center; align-items: center; }
+  .container { width: 440px; max-width: 95vw; background: #fff; border-radius: 16px; box-shadow: 0 8px 32px rgba(0,0,0,0.1); padding: 32px; text-align: center; }
+  h1 { font-size: 22px; margin-bottom: 4px; }
+  .subtitle { font-size: 13px; color: #888; margin-bottom: 16px; }
+  .status { padding: 10px 16px; border-radius: 8px; font-size: 13px; margin-bottom: 12px; min-height: 40px; display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .status.ready { background: #d4edda; color: #155724; }
+  .status.disconnected { background: #e8e8e8; color: #666; }
+  .status.speaking { background: #fff3cd; color: #856404; animation: flash 1s infinite; }
+  @keyframes flash { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
+  .status.waiting { background: #cce5ff; color: #004085; }
+  .status.error { background: #f8d7da; color: #721c24; font-weight: bold; }
+  .talk-btn { width: 120px; height: 120px; border-radius: 50%; border: none; font-size: 16px; cursor: pointer; transition: all 0.2s; margin: 8px auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+  .talk-btn .mic-icon { font-size: 36px; }
+  .talk-btn.idle { background: #e8e8e8; color: #666; }
+  .talk-btn.idle:hover { background: #ddd; }
+  .talk-btn.speaking { background: #ff4444; color: #fff; transform: scale(1.05); animation: pulse 1.5s infinite; }
+  @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,68,68,0.4); } 50% { box-shadow: 0 0 0 20px rgba(255,68,68,0); } }
+  .talk-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none !important; animation: none !important; }
+  .transcript-box { background: #fafafa; border-radius: 12px; padding: 16px; min-height: 100px; max-height: 180px; overflow-y: auto; text-align: left; font-size: 14px; line-height: 1.6; margin-bottom: 12px; border: 1px solid #eee; }
+  .transcript-box .user-msg { color: #333; margin-bottom: 4px; }
+  .transcript-box .user-msg::before { content: '🧑 '; }
+  .transcript-box .ai-msg { color: #0066cc; margin-bottom: 4px; }
+  .transcript-box .ai-msg::before { content: '🤖 '; }
+  .transcript-box .placeholder { color: #bbb; text-align: center; padding-top: 36px; font-size: 13px; }
+  .connect-btn { padding: 10px 28px; border-radius: 8px; border: none; font-size: 14px; cursor: pointer; background: #0066cc; color: #fff; }
+  .connect-btn:hover { background: #0052a3; }
+  .connect-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .connect-btn.danger { background: #dc3545; }
+  .connect-btn.danger:hover { background: #c82333; }
+  .footer { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 8px; }
+  .log-box { margin-top: 10px; background: #1a1a2e; color: #00ff88; border-radius: 8px; padding: 8px; font-size: 11px; font-family: 'Courier New', monospace; text-align: left; max-height: 120px; overflow-y: auto; }
+  .log-box .log-line { padding: 1px 0; word-break: break-all; }
+  .kb-hint { font-size: 12px; color: #999; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🎤 语音对话 Demo</h1>
+  <p class="subtitle">Qwen-Audio-3.0-Realtime Flash | 按住说话</p>
+
+  <div class="status disconnected" id="status">⚪ 等待连接</div>
+
+  <div class="transcript-box" id="transcript">
+    <div class="placeholder">连接后按住按钮或空格键说话</div>
+  </div>
+
+  <button class="talk-btn idle" id="talkBtn" disabled>
+    <span class="mic-icon">🎤</span>
+    <span>按住说话</span>
+  </button>
+  <div class="kb-hint">⌨️ 按住 <kbd>空格</kbd> 说话，松开发送</div>
+
+  <div class="footer">
+    <button class="connect-btn" id="connectBtn">🔗 连接</button>
+    <button class="connect-btn" id="clearBtn" style="background:#888;">🗑 清空</button>
+  </div>
+
+  <div class="log-box" id="logBox"></div>
+</div>
+
+<script>
+const connectBtn = document.getElementById('connectBtn');
+const clearBtn = document.getElementById('clearBtn');
+const talkBtn = document.getElementById('talkBtn');
+const statusEl = document.getElementById('status');
+const transcriptEl = document.getElementById('transcript');
+const logBox = document.getElementById('logBox');
+
+let ws = null;
+let audioContext = null;
+let micStream = null;
+let scriptNode = null;
+let isRecording = false;
+let isConnected = false;
+let chunkCount = 0;
+
+function log(msg) {
+  const t = new Date().toLocaleTimeString();
+  const line = document.createElement('div');
+  line.className = 'log-line';
+  line.textContent = `[${t}] ${msg}`;
+  logBox.appendChild(line);
+  logBox.scrollTop = logBox.scrollHeight;
+  console.log(`[demo] ${msg}`);
+}
+
+function setStatus(text, type) {
+  statusEl.textContent = text;
+  statusEl.className = 'status' + (type ? ' ' + type : '');
+}
+
+function addTranscript(type, text) {
+  const ph = transcriptEl.querySelector('.placeholder');
+  if (ph) ph.remove();
+  const div = document.createElement('div');
+  div.className = type === 'user' ? 'user-msg' : 'ai-msg';
+  div.textContent = text;
+  transcriptEl.appendChild(div);
+  transcriptEl.scrollTop = transcriptEl.scrollHeight;
+}
+
+async function connect() {
+  if (ws) return;
+  setStatus('⏳ 正在连接...', 'disconnected');
+  connectBtn.disabled = true;
+  connectBtn.textContent = '⏳ 连接中...';
+  log('正在连接 WebSocket...');
+
+  try {
+    ws = new WebSocket(`ws://${location.host}/ws`);
+
+    ws.onopen = () => {
+      isConnected = true;
+      log('WebSocket 已连接，等待 Qwen API 就绪...');
+      setStatus('⏳ 等待 Qwen API 就绪...', 'disconnected');
+    };
+
+    ws.onmessage = async (event) => {
+      if (event.data instanceof Blob) {
+        const buffer = await event.data.arrayBuffer();
+        log(`收到音频回复: ${buffer.byteLength} bytes`);
+        playPCM16(new Int16Array(buffer));
+        return;
+      }
+      try {
+        const msg = JSON.parse(event.data);
+        switch (msg.type) {
+          case 'ready':
+            setStatus('🟢 已就绪，按住说话', 'ready');
+            talkBtn.disabled = false;
+            connectBtn.textContent = '✅ 已连接';
+            log('Qwen API 已就绪');
+            break;
+          case 'user_transcript':
+            if (msg.text) {
+              addTranscript('user', msg.text);
+              setStatus('🤔 AI 思考中...', 'waiting');
+            }
+            break;
+          case 'ai_transcript_delta':
+            break;
+          case 'ai_transcript':
+            if (msg.text) {
+              addTranscript('ai', msg.text);
+              setStatus('🟢 已就绪，按住说话', 'ready');
+            }
+            break;
+          case 'error':
+            setStatus('❌ ' + msg.message, 'error');
+            log('错误: ' + msg.message);
+            break;
+          case 'pong':
+            break;
+          default:
+            log('未处理消息: ' + msg.type);
+        }
+      } catch (e) {
+        log('消息解析失败: ' + e.message);
+      }
+    };
+
+    ws.onclose = () => {
+      log('连接断开');
+      isConnected = false;
+      setStatus('⚪ 连接断开', 'disconnected');
+      talkBtn.disabled = true;
+      connectBtn.disabled = false;
+      connectBtn.textContent = '🔗 重新连接';
+      stopMic();
+    };
+
+    ws.onerror = (e) => {
+      log('WebSocket 错误');
+      setStatus('❌ 连接失败，请刷新重试', 'error');
+      connectBtn.disabled = false;
+      connectBtn.textContent = '🔗 重试';
+    };
+  } catch (e) {
+    log('连接异常: ' + e.message);
+    setStatus('❌ 连接异常', 'error');
+    connectBtn.disabled = false;
+    connectBtn.textContent = '🔗 重试';
+  }
+}
+
+function stopMic() {
+  isRecording = false;
+  if (scriptNode) {
+    try { scriptNode.disconnect(); } catch(e) {}
+    scriptNode = null;
+  }
+  if (micStream) {
+    micStream.getTracks().forEach(t => t.stop());
+    micStream = null;
+  }
+  if (audioContext && audioContext.state !== 'closed') {
+    audioContext.close().catch(() => {});
+    audioContext = null;
+  }
+}
+
+async function startMic() {
+  if (!ws || ws.readyState !== WebSocket.OPEN) {
+    log('WebSocket 未连接');
+    return;
+  }
+
+  try {
+    log('请求麦克风...');
+    micStream = await navigator.mediaDevices.getUserMedia({
+      audio: { sampleRate: { ideal: 16000 }, channelCount: 1, echoCancellation: true }
+    });
+    log('麦克风已获取');
+
+    audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    const actualRate = audioContext.sampleRate;
+    log(`AudioContext 采样率: ${actualRate}Hz (目标: 16000Hz)`);
+
+    const source = audioContext.createMediaStreamSource(micStream);
+
+    scriptNode = audioContext.createScriptProcessor || audioContext.createJavaScriptNode;
+    if (!scriptNode) {
+      log('ScriptProcessorNode 不可用！');
+      setStatus('❌ 浏览器不支持音频处理', 'error');
+      stopMic();
+      return;
+    }
+    scriptNode = audioContext.createScriptProcessor(4096, 1, 1);
+    chunkCount = 0;
+
+    scriptNode.onaudioprocess = (e) => {
+      if (!isRecording || !ws || ws.readyState !== WebSocket.OPEN) return;
+
+      const input = e.inputBuffer.getChannelData(0);
+      const sourceRate = audioContext.sampleRate;
+      const targetRate = 16000;
+
+      let data = input;
+      if (Math.abs(sourceRate - targetRate) > 1) {
+        // Simple downsampling: keep one sample per ratio
+        const step = sourceRate / targetRate;
+        const newLen = Math.floor(input.length / step);
+        data = new Float32Array(newLen);
+        for (let i = 0; i < newLen; i++) {
+          data[i] = input[Math.min(Math.floor(i * step), input.length - 1)];
+        }
+      }
+
+      const pcm16 = new Int16Array(data.length);
+      for (let i = 0; i < data.length; i++) {
+        const s = Math.max(-1, Math.min(1, data[i]));
+        pcm16[i] = s < 0 ? Math.round(s * 32768) : Math.round(s * 32767);
+      }
+
+      chunkCount++;
+      try {
+        ws.send(pcm16.buffer);
+      } catch (e) {
+        log('发送音频失败: ' + e.message);
+      }
+    };
+
+    source.connect(scriptNode);
+    scriptNode.connect(audioContext.destination);
+    isRecording = true;
+    chunkCount = 0;
+    log('开始录音...');
+    setStatus('🔴 说话中...', 'speaking');
+    talkBtn.className = 'talk-btn speaking';
+    talkBtn.querySelector('span:last-child').textContent = '说话中...';
+
+  } catch (e) {
+    log('麦克风错误: ' + e.message);
+    setStatus('❌ 麦克风错误: ' + e.message, 'error');
+    stopMic();
+  }
+}
+
+function sendCommit() {
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    log('发送 commit');
+    ws.send(JSON.stringify({ type: 'commit' }));
+  }
+}
+
+// --- Audio playback ---
+let playbackContext = null;
+const audioQueue = [];
+let isPlaying = false;
+
+function playPCM16(int16Array) {
+  const float32 = new Float32Array(int16Array.length);
+  for (let i = 0; i < int16Array.length; i++) {
+    float32[i] = int16Array[i] / 32768;
+  }
+  audioQueue.push(float32);
+  if (!isPlaying) processQueue();
+}
+
+function processQueue() {
+  if (audioQueue.length === 0) { isPlaying = false; return; }
+  isPlaying = true;
+  try {
+    if (!playbackContext || playbackContext.state === 'closed') {
+      playbackContext = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (playbackContext.state === 'suspended') {
+      playbackContext.resume();
+    }
+    const float32 = audioQueue.shift();
+    const buffer = playbackContext.createBuffer(1, float32.length, 24000);
+    buffer.getChannelData(0).set(float32);
+    const source = playbackContext.createBufferSource();
+    source.buffer = buffer;
+    source.connect(playbackContext.destination);
+    source.onended = () => processQueue();
+    source.start();
+  } catch (e) {
+    log('播放错误: ' + e.message);
+    isPlaying = false;
+    audioQueue.length = 0;
+  }
+}
+
+// --- UI Events ---
+connectBtn.addEventListener('click', connect);
+
+clearBtn.addEventListener('click', () => {
+  transcriptEl.innerHTML = '<div class="placeholder">对话已清空</div>';
+  log('对话已清空');
+});
+
+const stopAndSend = () => {
+  if (isRecording) {
+    log(`松开，共发送 ${chunkCount} 个音频块`);
+    isRecording = false;
+    stopMic();
+    talkBtn.className = 'talk-btn idle';
+    talkBtn.querySelector('span:last-child').textContent = '按住说话';
+    setStatus('⏳ 等待回复...', 'waiting');
+    sendCommit();
+  }
+};
+
+talkBtn.addEventListener('mousedown', (e) => {
+  e.preventDefault();
+  if (!isConnected || isRecording) return;
+  startMic();
+});
+talkBtn.addEventListener('mouseup', (e) => { e.preventDefault(); stopAndSend(); });
+talkBtn.addEventListener('mouseleave', () => { if (isRecording) stopAndSend(); });
+
+// Touch support
+talkBtn.addEventListener('touchstart', (e) => { e.preventDefault(); if (isConnected && !isRecording) startMic(); });
+talkBtn.addEventListener('touchend', (e) => { e.preventDefault(); stopAndSend(); });
+
+// Keyboard: hold space to talk
+document.addEventListener('keydown', (e) => {
+  if (e.key === ' ' && !e.repeat && !talkBtn.disabled && !isRecording) {
+    e.preventDefault();
+    startMic();
+  }
+});
+document.addEventListener('keyup', (e) => {
+  if (e.key === ' ') {
+    e.preventDefault();
+    stopAndSend();
+  }
+});
+
+window.addEventListener('beforeunload', () => {
+  if (ws) ws.close();
+  stopMic();
+  if (playbackContext) playbackContext.close();
+});
+</script>
+</body>
+</html>
