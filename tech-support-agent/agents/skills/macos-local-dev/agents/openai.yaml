@@ -1,0 +1,4 @@
+interface:
+  display_name: "macOS Local Development"
+  short_description: "Manage this project on macOS locally"
+  default_prompt: "Use $macos-local-dev to safely bootstrap or control this repository local development environment."

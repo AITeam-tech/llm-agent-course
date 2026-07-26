@@ -3,13 +3,53 @@
 .env.*
 !.env.example
 
+# Certificates, private keys, and local credential stores
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+*.der
+id_rsa
+id_ed25519
+.npmrc
+.aws/
+credentials.json
+service-account.json
+service-account-*.json
+.secrets/
+secrets/
+
 # Python runtime artifacts
 __pycache__/
 *.py[cod]
 .venv/
 venv/
+.pytest_cache/
+*.egg-info/
+
+# Runtime data, logs, and downloaded models from the technical-support project
+/tech-support-agent/docs/
+/tech-support-agent/backend/data/
+/tech-support-agent/backend/e2e-data/
+/tech-support-agent/backend/tmp-test-data-*/
+/tech-support-agent/**/data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.log
+
+# Node.js and Next.js artifacts from the technical-support project
+/tech-support-agent/frontend-app/node_modules/
+/tech-support-agent/frontend-app/.next/
+/tech-support-agent/frontend-app/out/
+/tech-support-agent/frontend-app/coverage/
 
 # Local editor and operating-system files
 .DS_Store
 .idea/
 .vscode/
+*.code-workspace

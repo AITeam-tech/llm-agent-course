@@ -1,72 +1,24 @@
 # AGENTS.md
 
-## Project
+## 仓库范围
 
-This repository contains course chapters. The Chapter 1 FastAPI web app for real-time voice conversations through Qwen Realtime is in `ch01/realtime-voice-agent`. Its `server.py` serves the browser UI in `static/index.html` and forwards audio through a WebSocket endpoint at `/ws`.
+这是一个持续扩展的课程项目仓库。每个章节或项目目录都是相互独立的工程；当前目录结构不代表未来项目列表，也不存在默认或唯一的可启动项目。
 
-## Start the project
+## 开始任务前
 
-Run the application commands from `ch01/realtime-voice-agent`:
+1. 先根据用户指定的路径、文件或需求定位目标项目；不要假定任务属于某个既有章节或项目。
+2. 从仓库根目录向目标文件所在目录逐级读取 `AGENTS.md`；距离目标文件最近的规则优先。
+3. 所有安装、启动、测试和构建命令都在目标项目根目录执行。不得将一个项目的端口、依赖、环境变量或启动命令套用到其兄弟项目。
+4. 新增独立项目时，在该项目根目录新增 `AGENTS.md`，说明其依赖、配置、启动、测试和数据边界；同时为该项目补充必要的忽略规则。
 
-```bash
-cd ch01/realtime-voice-agent
-```
+## 配置与安全
 
-1. Create and activate a virtual environment:
+- 每个项目可提交自己的 `.env.example` 作为变量契约；真实 `.env`、`.env.local` 和其他含真实值的本机配置均不得提交。
+- `.env` 缺失时，提示用户以该目标项目的 `.env.example` 创建并填写；不得猜测、伪造或输出真实凭据。
+- 不得提交 API Key、Token、密码、私钥、证书、用户个人信息、客户数据、录音、转录文本、运行数据库、日志或下载缓存。
+- 提交前运行仓库配置的密钥扫描：`pre-commit run --all-files`。GitHub Actions 也会对 push 和 Pull Request 执行 Gitleaks。
 
-   ```bash
-   python3 -m venv .venv
-   source .venv/bin/activate
-   ```
+## 项目隔离
 
-2. Install dependencies:
-
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-3. Create the local configuration and set a valid DashScope API key:
-
-   ```bash
-   cp .env.example .env
-   ```
-
-   Edit `.env` and set `DASHSCOPE_API_KEY`. Never commit or paste this value into source code, logs, issues, or chat messages.
-
-4. Start the web server:
-
-   ```bash
-   python server.py
-   ```
-
-   Open `http://127.0.0.1:8000` in a browser and grant microphone permission. Set `SERVER_PORT` in `.env` before starting if port 8000 is occupied.
-
-## Verification
-
-Use `python test_api.py` only with a valid local `.env`; it calls the external Qwen Realtime API and may incur usage. For a basic local startup check, run `python server.py` and confirm the home page loads.
-
-## Secret scanning
-
-Install the repository's local secret-scan hook before making commits:
-
-```bash
-python3 -m pip install pre-commit
-pre-commit install
-pre-commit run --all-files
-```
-
-GitHub Actions also runs Gitleaks for every push and pull request.
-
-## Configuration and security
-
-- `ch01/realtime-voice-agent/.env.example` is the only environment template that may be committed.
-- `.env` and other local `.env.*` files are ignored by `.gitignore`.
-- Required setting: `DASHSCOPE_API_KEY`.
-- Optional settings: `QWEN_MODEL`, `QWEN_VOICE`, `QWEN_BASE_URL`, and `SERVER_PORT`.
-- Do not add API keys, credentials, audio recordings, conversation transcripts, or user-identifying data to fixtures, test output, or documentation.
-
-## Code conventions
-
-- Keep secrets in environment variables and access them through `os.getenv`.
-- Keep browser-facing behavior in `static/index.html`; keep API/WebSocket orchestration in `server.py`; keep Qwen protocol code in `qwen_realtime.py`.
-- Preserve the current PCM audio format and WebSocket message contract unless the frontend and backend change together.
+- 项目专属文档、Skill、脚本和测试只服务各自项目，放在项目目录内；根目录只保留跨项目规则。
+- 新项目若需要 Node、Python、Docker 或其他运行时，必须在其自身说明中明确版本、安装方式和可选依赖，不修改其他项目的运行假设。

@@ -1,0 +1,281 @@
+# 这是项目唯一的结构化配置来源。本机敏感值由根目录 .env 注入，
+# Python 在 Pydantic 校验前替换其中的环境变量占位符。
+
+application:
+  # 便于识别的 FastAPI 服务名称。
+  name: Tech Support Agent MVP
+  # 后端服务监听的网络地址。
+  host: 127.0.0.1
+  # 后端服务监听的网络端口。
+  port: 8000
+  # 允许浏览器直接调用后端的来源地址。
+  cors_allow_origins:
+    - http://127.0.0.1:3000
+    - http://localhost:3000
+    - http://127.0.0.1:3001
+    - http://localhost:3001
+
+paths:
+  # 后端源码根目录，相对于仓库根目录。
+  backend_root: backend
+  # SQLite 数据及其他本地运行时产物的目录。
+  data_dir: ${DATA_DIR}
+  # 存储会话、Trace 和业务种子数据的 SQLite 数据库。
+  sqlite_path: ${SQLITE_PATH}
+  # LangGraph checkpoint 存储使用的 SQLite 数据库。
+  checkpoint_path: ${CHECKPOINT_PATH}
+  # `glob_code`、`grep_code`、`read_code` 工具检索的源码仓库。
+  code_root: ${CODE_ROOT}
+
+code_explorer:
+  # 三个代码探索工具允许读取的文件后缀。
+  allowed_extensions:
+    - .py
+    - .java
+    - .kt
+    - .xml
+    - .yml
+    - .yaml
+    - .properties
+  # 构建产物、依赖和 IDE 元数据不会进入代码探索结果。
+  excluded_directories:
+    - .git
+    - .idea
+    - .next
+    - node_modules
+    - target
+    - build
+    - dist
+  # 敏感配置和私钥文件不允许被 Glob、Grep 或 Read 返回。
+  excluded_file_patterns:
+    - .env*
+    - '*.pem'
+    - '*.key'
+    - '*secret*'
+    - '*credential*'
+    - '*password*'
+  # `rg` 与仓库版本读取的单次执行上限，单位：秒。
+  command_timeout_seconds: 5
+  # 发送给 Agent 的文件、匹配和源码正文上限。
+  max_glob_results: 50
+  max_grep_results: 20
+  max_read_lines: 160
+  max_read_bytes: 32768
+
+llm:
+  # 统一使用 LangChain profile；profile 同时声明模型、端点协议和经验证能力。
+  engine: langchain
+  default_profile: default
+  # Provider API Key 从根目录 .env 注入。
+  api_key: ${LLM_API_KEY}
+  # manager Agent 是否可以调用远程模型。
+  remote_enabled: ${LLM_REMOTE_ENABLED}
+  # 单次模型请求的超时时间，单位：秒。当前设为 2 小时。
+  request_timeout_seconds: 7200
+  profiles:
+    default:
+      # OpenAI 兼容的 Chat Completions 接口不能使用 Responses continuation。
+      model_vendor: openai
+      api_provider: ${LLM_API_PROVIDER}
+      transport: openai_chat_completions
+      adapter: langchain_openai
+      model_id: ${LLM_MODEL_ID}
+      base_url: ${LLM_BASE_URL}
+      context_window_tokens: 32768
+      input_budget_tokens: 24576
+      reserve_output_tokens: 4096
+      max_recent_messages: 8
+      max_recent_tool_results: 5
+      max_retries: 2
+      capabilities:
+        tools: true
+        parallel_tools: false
+        structured_output: tool_call
+        continuation: stateless_replay
+
+knowledge:
+  # `search_knowledge` 使用的知识检索实现。
+  backend: hybrid_elasticsearch
+  elasticsearch:
+    # Elasticsearch 服务地址。设为 null 时不初始化客户端。
+    url: ${ELASTICSEARCH_URL}
+    # Elasticsearch Basic Auth 用户名；未启用认证时设为 null。
+    username: ${ELASTICSEARCH_USERNAME}
+    # Elasticsearch Basic Auth 密码；未启用认证时设为 null。
+    password: ${ELASTICSEARCH_PASSWORD}
+    # Elasticsearch 客户端是否校验 HTTPS 证书。
+    verify_certs: false
+    # Elasticsearch HTTPS 证书校验使用的可选 CA 文件路径。
+    ca_certs: null
+    # 在线检索使用的索引别名。全量重建完成后会原子切换到新版本索引。
+    read_alias: tech-support-kb-read
+    # 增量写入使用的索引别名。
+    write_alias: tech-support-kb-write
+    # 版本化知识索引的名称前缀。
+    index_prefix: tech-support-kb
+    # 当前索引 Schema 版本。修改映射或分片格式时必须递增。
+    schema_version: 2
+  embedding:
+    # Embedding 后端。apple_nl 使用 macOS 内置中文句向量；bge 使用下载到本地的 BGE 模型。
+    provider: apple_nl
+    # 当前 Embedding 模型标识。切换为 bge 时可配置为 BAAI/bge-m3。
+    model_id: apple-nl-sentence-simplified-chinese
+    # 本地模型缓存目录，相对于项目根目录。
+    cache_dir: data/rag-models
+    # BGE 模型首次下载使用的镜像地址；apple_nl 模式不会访问该地址。
+    model_endpoint: https://hf-mirror.com
+    # 推理设备：auto 会优先使用 Apple Metal，其次使用 CPU。
+    device: auto
+    # 当前 Embedding 后端输出的 dense 向量维度。apple_nl 为 640，BGE-M3 为 1024。
+    dimensions: 640
+    # 索引阶段单批生成向量的文本数量。
+    batch_size: 8
+    # 本地 Embedding 或 Cross-Encoder 权重下载中断后，从 .part 断点自动重试的最大次数。
+    download_max_retries: 240
+    # 每次断点重试前的等待秒数，避免镜像短暂断流时立即重复请求。
+    download_retry_delay_seconds: 2
+    # 大模型权重按分段下载时的并发连接数；分段可绕过单连接长传输被镜像中断的问题。
+    download_parallelism: 24
+    # 单个并发下载分段的字节数。4 MB 小于当前镜像约 8 MB 的单连接断流阈值。
+    download_segment_bytes: 4194304
+  reranker:
+    # 是否启用第二阶段 Cross-Encoder 重排。
+    enabled: true
+    # 重排后端。cross_encoder 会联合编码问题和候选片段，精度高于余弦相似度重排。
+    provider: cross_encoder
+    # 本地 Cross-Encoder 重排模型。base 版本适合本机在线精排；后续可切换为 v2-m3。
+    model_id: BAAI/bge-reranker-base
+    # 重排阶段推理设备。
+    device: auto
+    # 每次最多交给重排模型的候选片段数量。
+    candidate_limit: 20
+    # 最终排序中保留初召回 RRF 排名的权重；低值让 Cross-Encoder 语义判断主导精排。
+    rrf_weight: 0.2
+  retrieval:
+    # BM25 与向量召回在 RRF 前各保留的候选数。
+    candidate_limit: 60
+    # HNSW 近邻搜索的候选规模，值越大召回更稳定但延迟更高。
+    num_candidates: 200
+    # RRF 融合窗口大小。
+    rank_window_size: 60
+    # RRF 排名常量。使用 Elasticsearch 推荐的稳定默认值。
+    rank_constant: 60
+    # BM25 结果参与应用层 RRF 融合的权重。
+    lexical_weight: 1.0
+    # 向量结果参与应用层 RRF 融合的权重。当前本机句向量采用保守权重。
+    vector_weight: 0.25
+    # Agent 单次知识工具调用允许返回的最大证据数。
+    max_result_limit: 6
+    # Agent 未指定数量时，知识工具默认返回的证据数。
+    default_result_limit: 4
+    # 同一来源文档在一次检索结果中最多保留的证据片段数，保证跨文档多样性。
+    max_chunks_per_document: 1
+    # 单张证据卡片中引用摘录的最大字符数，避免原始长片段污染模型上下文。
+    evidence_snippet_max_chars: 360
+  ingestion:
+    # 文本分片的近似 Token 上限，优先在 Markdown 段落和标题边界切分。
+    chunk_token_limit: 480
+    # 相邻分片保留的近似 Token 重叠量。
+    chunk_overlap_tokens: 64
+    # 全量切换后保留的旧索引版本数，用于回滚。
+    retained_index_versions: 2
+
+mcp:
+  logs:
+    # 关闭时 Agent 不初始化日志 MCP，也不会向模型暴露 query_logs。
+    enabled: ${LOG_MCP_ENABLED}
+    # 领域 MCP 在 Agent 中注册使用的名称。
+    server_name: ${LOG_MCP_SERVER_NAME}
+    # 跨进程、跨机器使用 MCP Streamable HTTP。
+    transport: streamable_http
+    # 领域 MCP 的 /mcp 端点；关闭日志工具时可以留空。
+    url: ${LOG_MCP_URL}
+    # 单次日志 MCP 请求的超时时间，单位：秒。
+    request_timeout_seconds: ${LOG_MCP_REQUEST_TIMEOUT_SECONDS}
+
+memory:
+  # 使用 Tablestore 原生 SDK。关闭时不访问云端，现有会话与 RAG 行为不变。
+  enabled: ${MEMORY_ENABLED}
+  # AccessKey 与实例参数从根目录 .env 注入，不能提交到版本库。
+  access_key_id: ${TABLESTORE_ACCESS_KEY_ID}
+  access_key_secret: ${TABLESTORE_ACCESS_KEY_SECRET}
+  ots_endpoint: ${TABLESTORE_OTS_ENDPOINT}
+  ots_instance_name: ${TABLESTORE_INSTANCE_NAME}
+  memory_store_name: ${MEMORY_STORE_NAME}
+  # Scope 由本地环境变量指定。
+  app_id: ${MEMORY_APP_ID}
+  tenant_id: ${MEMORY_TENANT_ID}
+  agent_id: ${MEMORY_AGENT_ID}
+  top_k: 5
+  enable_rerank: true
+  request_timeout_seconds: 10
+  # 注入 Prompt 的长期记忆总字符上限，避免挤占会话与工具上下文预算。
+  max_context_chars: 2000
+
+runtime:
+  # 用户未指定项目上下文时使用的默认项目。
+  default_project_key: ${DEFAULT_PROJECT_KEY}
+  # 添加到 manager 运行时上下文中的部署标识。
+  deployment_env: ${DEPLOYMENT_ENV}
+  # 未显式映射项目时使用的默认 SLS 地域。
+  default_log_region_id: ${DEFAULT_LOG_REGION_ID}
+  # 未显式映射项目时使用的默认 SLS 项目。
+  default_log_project: ${DEFAULT_LOG_PROJECT}
+  # 后端可查询日志条数的上限。
+  max_log_rows: 200
+  # 用户未提供时间范围时的默认回溯窗口，单位：小时。
+  default_log_window_hours: 24
+
+projects:
+  ${DEFAULT_PROJECT_KEY}:
+    logs:
+      # 当前项目对应的日志地域和项目。
+      region_id: ${DEFAULT_LOG_REGION_ID}
+      project: ${DEFAULT_LOG_PROJECT}
+      # `query_logs` 工具会检索的候选 Logstore。
+      logstores:
+        - ${LOGSTORE_MAIN}
+        - ${LOGSTORE_MQ}
+        - ${LOGSTORE_SCHEDULE}
+      # 模块到 Logstore 的路由提示，供后续定向日志工具使用。
+      module_logstore_map:
+        support-mq: ${LOGSTORE_MQ}
+        support-schedule: ${LOGSTORE_SCHEDULE}
+        support-app: ${LOGSTORE_MAIN}
+        support-biz: ${LOGSTORE_MAIN}
+        support-infrastructure: ${LOGSTORE_MAIN}
+
+agent:
+  # 单个用户轮次中 manager 最多可做出的决策次数。
+  max_steps: 8
+  # 单个 Agent 轮次中，每个工具允许调用的最大总次数。
+  max_calls_per_tool: 200
+  # 单个 Agent 轮次的总耗时上限，包含工具和模型调用，单位：秒。当前设为 2 小时。
+  max_turn_seconds: 7200
+  # 最终答案未通过结构化校验时，最多额外尝试生成的次数。
+  final_answer_attempts: 2
+  # final 发现证据不足时，最多回到 manager 补充证据的次数。
+  max_final_evidence_handoffs: 1
+  # 模型返回空文本、非法或多个工具调用时，允许进行的协议修复重试次数。
+  manager_protocol_retries: 1
+  # 将最终文本拆分为 SSE delta 事件时，每段的字符数。
+  stream_chunk_size: 24
+
+context:
+  compaction:
+    # 每次 manager/final 实际调用前，真实 Prompt 达到该比例时统一滚动压缩。
+    enabled: true
+    trigger_ratio: 0.80
+    # 压缩摘要可占用的最大近似 Token 数。
+    max_summary_tokens: 1200
+    # 压缩后仍保留原文的最近会话消息数量。
+    retain_recent_messages: 8
+    # 统一摘要后仍保留原文的最新完整 tool-call/tool-result 对数量。
+    retain_current_tool_pairs: 2
+frontend:
+  # Next.js 前端服务监听的网络地址。
+  host: 127.0.0.1
+  # Next.js 前端服务监听的网络端口。
+  port: 3001
+  # Next.js 同源代理转发时使用的后端地址。
+  api_base_url: http://127.0.0.1:8000
