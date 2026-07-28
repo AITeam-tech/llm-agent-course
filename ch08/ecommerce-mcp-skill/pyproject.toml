@@ -1,0 +1,35 @@
+[project]
+name = "ecommerce-mcp-skill"
+version = "0.1.0"
+description = "Chapter 8 demo for reusable ecommerce customer-service MCP tools and Skill SOP."
+requires-python = ">=3.11"
+dependencies = [
+  "cryptography>=42.0.0,<46.0.0",
+  "mcp>=1.28.1,<2.0.0",
+  "pydantic>=2.11.7,<3.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.4.1,<9.0.0",
+]
+
+[project.scripts]
+ecommerce-mcp-server = "ecommerce_mcp_skill.server:main"
+ecommerce-mcp-client = "ecommerce_mcp_skill.client:main"
+ecommerce-skill-agent = "ecommerce_mcp_skill.skill_agent:main"
+
+[build-system]
+requires = ["setuptools>=80.0.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-q"
