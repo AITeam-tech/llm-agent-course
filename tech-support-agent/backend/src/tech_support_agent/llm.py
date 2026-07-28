@@ -83,6 +83,7 @@ class ManagerModelGateway:
         project_context: str,
         conversation_summary: str,
         recent_messages: list[dict[str, Any]],
+        history_turns: list[dict[str, Any]] | None = None,
         runtime_context: dict[str, Any],
         known_identifiers: dict[str, Any],
         time_range: dict[str, Any],
@@ -96,10 +97,13 @@ class ManagerModelGateway:
         timeout_seconds: float | None = None,
         protocol_retries: int = 1,
     ) -> ModelTurn:
+        """组装 Manager Prompt，调用带工具的模型，并返回已校验的结构化决策。"""
+        # profile 同时决定模型供应商、输入预算、传输方式和是否允许外部模型调用。
         profile = self.settings.resolve_llm_profile(model_profile)
         if not self._profile_enabled(profile):
             return self._unavailable_turn(profile, "gateway_disabled")
         try:
+            # 将项目工具目录转换为 LangChain StructuredTool；模型只看得到这一受限集合。
             model = self._create_model(profile)
             tools = self._manager_tools(tool_catalog)
             runnable = model.bind_tools(
@@ -110,6 +114,7 @@ class ManagerModelGateway:
         except Exception as exc:
             return self._unavailable_turn(profile, f"model_setup_failed:{type(exc).__name__}")
 
+        # 将工作流传入的摘要、消息尾部和工具协议渲染成真正发送给模型的 messages。
         assembly = self._assemble(
             model=model,
             profile=profile,
@@ -118,6 +123,7 @@ class ManagerModelGateway:
             project_context=project_context,
             conversation_summary=conversation_summary,
             recent_messages=recent_messages,
+            history_turns=history_turns,
             context_events=context_events,
             runtime_context=runtime_context,
             known_identifiers=known_identifiers,
@@ -127,14 +133,17 @@ class ManagerModelGateway:
         )
         if not assembly.fits_budget:
             return self._unavailable_turn(profile, "context_budget_exceeded")
+        # 某些供应商支持 response_id 续接；该标记仅在同一请求图执行期间使用。
         messages = self._with_continuation_marker(
             assembly.messages,
             profile,
             continuation_artifact,
         )
+        # 再用模型自身的计数方式复核，防止预估与实际工具 schema 开销存在偏差。
         context_tokens = self._count_messages(model, messages) + self._tool_schema_tokens(tools)
         if context_tokens > profile.input_budget_tokens:
             return self._unavailable_turn(profile, "context_budget_exceeded")
+        # 模型返回后不仅检查网络成功，还校验是否调用允许的工具及参数是否符合 JSON Schema。
         response, parsed, calls = self._invoke_with_protocol_repair(
             runnable,
             messages,
@@ -156,6 +165,7 @@ class ManagerModelGateway:
             protocol_retries=protocol_retries,
         )
         if response is None or parsed is None:
+            # 不把网关或协议错误伪装成 finish；工作流会依据 failure_tag 进入受控兜底。
             return ModelTurn(
                 decision=None,
                 model_calls=calls,
@@ -164,6 +174,7 @@ class ManagerModelGateway:
                 reasoning_items=[],
                 failure_tag="manager_unavailable",
             )
+        # 决策事件保存 call_id、工具名和参数，供工具结果在下一轮与其严格配对。
         decision = parsed.decision
         events = self._decision_events(decision)
         return ModelTurn(
@@ -385,6 +396,7 @@ class ManagerModelGateway:
         project_context: str,
         conversation_summary: str,
         recent_messages: list[dict[str, Any]],
+        history_turns: list[dict[str, Any]] | None = None,
         runtime_context: dict[str, Any],
         known_identifiers: dict[str, Any],
         time_range: dict[str, Any],
@@ -426,6 +438,7 @@ class ManagerModelGateway:
             project_context=project_context,
             conversation_summary=conversation_summary,
             recent_messages=recent_messages,
+            history_turns=history_turns,
             context_events=context_events,
             runtime_context=runtime_context,
             known_identifiers=known_identifiers,
@@ -630,7 +643,7 @@ class ManagerModelGateway:
         protocol_retries: int,
         failure_scope: str = "manager",
     ) -> tuple[Any | None, ParsedModelResponse | None, list[dict[str, Any]]]:
-        """Invoke once, then repair malformed model protocol output at most N times."""
+        """调用模型并在工具协议不合规时，最多追加提示重试 N 次。"""
         all_calls: list[dict[str, Any]] = []
         repair_messages = messages
         started = perf_counter()
@@ -638,11 +651,13 @@ class ManagerModelGateway:
         latest_parsed: ParsedModelResponse | None = None
 
         for protocol_attempt in range(max(protocol_retries, 0) + 1):
+            # 协议修复共享本次任务的总超时，不能因多次修复无限延长用户等待时间。
             remaining_timeout = timeout_seconds
             if timeout_seconds is not None:
                 remaining_timeout = max(timeout_seconds - (perf_counter() - started), 0.0)
                 if remaining_timeout <= 0:
                     break
+            # _invoke 负责网络层重试；这里负责的是“响应结构不合规”的协议层修复。
             response, calls = self._invoke(
                 runnable,
                 repair_messages,
@@ -660,6 +675,7 @@ class ManagerModelGateway:
                 # Transport/provider failures are already retried by _invoke.
                 return None, None, all_calls
 
+            # 将 AIMessage 的 tool call 解析为 ManagerDecisionSchema，并验证工具名和参数 schema。
             parsed = self._parse_model_response(
                 response,
                 allowed_tool_names=allowed_tool_names,
@@ -681,6 +697,7 @@ class ManagerModelGateway:
                 return response, parsed, all_calls
             if protocol_attempt >= protocol_retries:
                 return response, parsed, all_calls
+            # 修复提示保留原始上下文，仅附加“上一轮为什么不合规”的可执行要求。
             repair_messages = self._with_protocol_repair_instruction(
                 messages,
                 parsed.outcome,

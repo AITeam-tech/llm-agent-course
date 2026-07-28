@@ -190,7 +190,7 @@ class Repository:
         thread_id: str,
         after_seq_no: int = 0,
     ) -> list[dict[str, Any]]:
-        """Return complete persisted turns and their compact ToolEnvelopes.
+        """Return complete persisted turns and their complete tool protocol pairs.
 
         A request is eligible only after its response and trace have both been
         persisted. This keeps a just-written current user message, interrupted
@@ -261,9 +261,27 @@ class Repository:
                         for message in turn_messages
                     ],
                     "tool_calls": list(trace.tool_calls or []) if trace else [],
+                    "context_events": self._complete_context_events(
+                        list(trace.context_events or []) if trace else []
+                    ),
                 }
             )
         return sorted(turns, key=lambda turn: int(turn["end_seq_no"]))
+
+    @staticmethod
+    def _complete_context_events(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Keep only persisted call/result pairs that can be replayed safely."""
+        pending: dict[str, dict[str, Any]] = {}
+        complete: list[dict[str, Any]] = []
+        for event in events:
+            call_id = str(event.get("call_id") or "")
+            if event.get("type") == "model_tool_call" and call_id:
+                pending[call_id] = event
+            elif event.get("type") == "tool_result" and call_id:
+                call = pending.pop(call_id, None)
+                if call is not None:
+                    complete.extend([call, event])
+        return complete
 
     def compare_and_set_context_summary(
         self,

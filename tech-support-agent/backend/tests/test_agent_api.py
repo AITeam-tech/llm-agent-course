@@ -1298,6 +1298,184 @@ def test_context_assembler_only_renders_persisted_memory_without_trimming_histor
     assert assembly.fits_budget is False
 
 
+def test_repository_loads_only_complete_historical_tool_pairs(app_settings):
+    app = create_app(app_settings)
+    with TestClient(app):
+        repository = app.state.repository
+        thread_id = "thread-history-protocol-store"
+        request_id = "request-history-protocol-store"
+        trace_id = "trace-history-protocol-store"
+        events = [
+            {
+                "type": "model_tool_call",
+                "call_id": "call-complete",
+                "tool_name": "query_logs",
+                "arguments": {"query": "ERROR"},
+            },
+            {
+                "type": "tool_result",
+                "call_id": "call-complete",
+                "result": {"summary": "找到 ERROR"},
+            },
+            {
+                "type": "model_tool_call",
+                "call_id": "call-missing-result",
+                "tool_name": "query_logs",
+                "arguments": {"query": "WARN"},
+            },
+            {
+                "type": "tool_result",
+                "call_id": "call-missing-call",
+                "result": {"summary": "不能重放"},
+            },
+        ]
+        repository.register_request_start(
+            thread_id=thread_id,
+            request_id=request_id,
+            payload_hash="history-protocol-hash",
+            trace_id=trace_id,
+        )
+        repository.add_message(
+            message_id="message-history-protocol-user",
+            thread_id=thread_id,
+            request_id=request_id,
+            trace_id=trace_id,
+            seq_no=1,
+            role="user",
+            content="查询历史错误",
+        )
+        repository.add_message(
+            message_id="message-history-protocol-assistant",
+            thread_id=thread_id,
+            request_id=request_id,
+            trace_id=trace_id,
+            seq_no=2,
+            role="assistant",
+            content="历史查询完成",
+        )
+        repository.save_trace(
+            {
+                "trace_id": trace_id,
+                "thread_id": thread_id,
+                "request_id": request_id,
+                "user_query": "查询历史错误",
+                "intent_type": "troubleshooting",
+                "identifiers": {},
+                "workflow_version": "test",
+                "prompt_version": "test",
+                "provider_name": "test",
+                "model_profile": "test",
+                "reasoning_display_mode": "off",
+                "provider_continuation_mode": "none",
+                "tool_calls": [],
+                "node_transitions": [],
+                "middleware_events": [],
+                "schema_validation_results": [],
+                "final_answer": {},
+                "latency_ms": 0,
+                "token_usage": {},
+                "model_calls": [],
+                "context_events": events,
+                "failure_tag": None,
+            }
+        )
+        repository.complete_request(
+            thread_id=thread_id,
+            request_id=request_id,
+            response_body={},
+        )
+
+        turns = repository.list_completed_context_turns_after(thread_id=thread_id)
+
+    assert len(turns) == 1
+    assert [event["call_id"] for event in turns[0]["context_events"]] == [
+        "call-complete",
+        "call-complete",
+    ]
+
+
+def test_context_assembler_replays_historical_protocol_inside_its_turn():
+    history_turns = [
+        {
+            "messages": [
+                {"role": "user", "content": "第一轮查询 ERROR"},
+                {"role": "assistant", "content": "第一轮完成"},
+            ],
+            "context_events": [
+                {
+                    "type": "model_tool_call",
+                    "call_id": "history-call-1",
+                    "tool_name": "query_logs",
+                    "arguments": {"query": "ERROR"},
+                },
+                {
+                    "type": "tool_result",
+                    "call_id": "history-call-1",
+                    "result": {"summary": "ERROR 已压缩为证据"},
+                },
+                {
+                    "type": "model_tool_call",
+                    "call_id": "incomplete-call",
+                    "tool_name": "query_logs",
+                    "arguments": {"query": "WARN"},
+                },
+            ],
+        }
+    ]
+    recent_messages = history_turns[0]["messages"]
+    assembly = ContextAssembler().assemble(
+        system_prompt="规则",
+        user_query="继续分析 ERROR",
+        conversation_summary="已有会话摘要",
+        recent_messages=recent_messages,
+        history_turns=history_turns,
+        context_events=[],
+        runtime_context={},
+        known_identifiers={},
+        time_range={},
+        executed_tools=[],
+        input_budget_tokens=10_000,
+        tool_schema_tokens=0,
+        max_recent_messages=4,
+        max_recent_tool_results=2,
+    )
+
+    assert [message.type for message in assembly.messages] == [
+        "system",
+        "human",
+        "human",
+        "ai",
+        "tool",
+        "ai",
+        "human",
+        "human",
+    ]
+    assert assembly.messages[2].content == "第一轮查询 ERROR"
+    assert assembly.messages[3].tool_calls[0]["args"] == {"query": "ERROR"}
+    assert assembly.messages[4].tool_call_id == "history-call-1"
+    assert assembly.messages[5].content == "第一轮完成"
+    assert "incomplete-call" not in str(assembly.messages)
+
+    final_assembly = ContextAssembler().assemble(
+        system_prompt="最终回答规则",
+        user_query="继续分析 ERROR",
+        conversation_summary="已有会话摘要",
+        recent_messages=recent_messages,
+        history_turns=history_turns,
+        context_events=[],
+        runtime_context={},
+        known_identifiers={},
+        time_range={},
+        executed_tools=[],
+        input_budget_tokens=10_000,
+        tool_schema_tokens=0,
+        max_recent_messages=4,
+        max_recent_tool_results=2,
+        tool_context_mode="evidence",
+    )
+    assert not any(message.type == "tool" for message in final_assembly.messages)
+
+
 class CapturingCompactionLLM:
     def __init__(
         self,
@@ -1450,6 +1628,64 @@ def _tool_protocol_state(app_settings, *, event_count: int = 3) -> dict[str, obj
         "tool_calls": tool_calls,
         "provider_continuation_artifact": {},
     }
+
+
+def test_pre_call_compaction_summarizes_historical_protocol_pairs(app_settings):
+    app = create_app(app_settings)
+    with TestClient(app):
+        workflow = app.state.workflow
+        llm = ProtocolCompactionLLM()
+        workflow.llm_service = llm
+        history_turns = []
+        for index in range(5):
+            history_turns.append(
+                {
+                    "request_id": f"history-protocol-{index}",
+                    "end_seq_no": (index + 1) * 2,
+                    "messages": [
+                        {"role": "user", "content": f"历史问题 {index}"},
+                        {"role": "assistant", "content": f"历史结论 {index}"},
+                    ],
+                    "tool_calls": [],
+                    "context_events": [
+                        {
+                            "type": "model_tool_call",
+                            "call_id": f"history-call-{index}",
+                            "tool_name": "query_logs",
+                            "arguments": {"query": f"ERROR-{index}"},
+                        },
+                        {
+                            "type": "tool_result",
+                            "call_id": f"history-call-{index}",
+                            "result": {
+                                "summary": f"历史工具结果 {index}",
+                                "key_facts": [f"历史证据 {index}"],
+                            },
+                        },
+                    ],
+                }
+            )
+        state = _tool_protocol_state(app_settings, event_count=0)
+        state["context_history_turns"] = history_turns
+        state["recent_messages"] = workflow._flatten_turn_messages(history_turns)
+
+        def estimate_historical_protocols(**context):
+            return 30_000 if len(context["history_turns"]) > 4 else 120
+
+        llm.estimate_context_tokens = estimate_historical_protocols
+        compacted = workflow._compact_context_before_model(
+            state, purpose="manager", runtime_context={}
+        )
+
+    summary_item = llm.summary_inputs[0]["context_items"][0]
+    assert summary_item["kind"] == "completed_turn"
+    assert summary_item["tool_protocol_pairs"][0]["arguments"] == {
+        "query": "ERROR-0"
+    }
+    assert summary_item["tool_protocol_pairs"][0]["result"]["summary"] == "历史工具结果 0"
+    assert len(compacted.history_turns) == 4
+    assert len(compacted.recent_messages) == 8
+    assert "历史问题 0" in compacted.context_summary
 
 
 def test_pre_call_compaction_unifies_old_tool_protocol_pairs(app_settings):
