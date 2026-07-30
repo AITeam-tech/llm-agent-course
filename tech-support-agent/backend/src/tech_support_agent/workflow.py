@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from hashlib import sha1
 from time import perf_counter
-from typing import Annotated, Any, Iterator, Literal, TypedDict
+from typing import Annotated, Any, Iterable, Iterator, Literal, TypedDict
 from uuid import uuid4
 import json
 import operator
@@ -152,6 +152,7 @@ class AgentWorkflow:
         memory_service: MemoryService | Any | None,
         llm_service: ManagerModelGateway | Any,
         checkpoint_store: CheckpointStore | None = None,
+        enabled_tool_names: Iterable[ToolName] | None = None,
     ):
         self.settings = settings
         self.repository = repository
@@ -160,6 +161,11 @@ class AgentWorkflow:
         self.memory_service = memory_service
         self.llm_service = llm_service
         self.checkpoint_store = checkpoint_store
+        # Production leaves this unset.  Isolated evaluation environments can
+        # deliberately expose only the capabilities covered by that suite.
+        self.enabled_tool_names = (
+            frozenset(enabled_tool_names) if enabled_tool_names is not None else None
+        )
         self.code_tools = CodeExplorationService(
             settings.code_root,
             settings.code_explorer,
@@ -1981,7 +1987,19 @@ class AgentWorkflow:
         # 只有 ask_user 会填充该字段，路由函数随后会直接进入最终收束。
         clarification_request: dict[str, Any] = {}
         # 即使模型重复选择同一工具，也先在执行层拦截，避免无界循环或重复外部调用。
-        if self._tool_call_count(state, tool_name) >= self.settings.autonomous_agent_max_calls_per_tool:
+        enabled_tool_names = getattr(self, "enabled_tool_names", None)
+        if enabled_tool_names is not None and tool_name not in enabled_tool_names:
+            envelope = ToolEnvelope(
+                tool_name=tool_name,
+                outcome="blocked",
+                summary="该工具不在当前运行环境允许的能力范围内，未执行。",
+                structured_fields={"executed": False, "tool_scope_blocked": True},
+                replayable=False,
+                retryable=False,
+                compression_reason="tool_scope_blocked",
+            )
+            failure_tag = state.get("failure_tag") or "tool_scope_blocked"
+        elif self._tool_call_count(state, tool_name) >= self.settings.autonomous_agent_max_calls_per_tool:
             envelope = ToolEnvelope(
                 tool_name=tool_name,
                 outcome="blocked",
@@ -2246,6 +2264,11 @@ class AgentWorkflow:
         ]
         if not self.log_mcp_service.enabled:
             tool_catalog = [tool for tool in tool_catalog if tool["name"] != "query_logs"]
+        enabled_tool_names = getattr(self, "enabled_tool_names", None)
+        if enabled_tool_names is not None:
+            tool_catalog = [
+                tool for tool in tool_catalog if tool["name"] in enabled_tool_names
+            ]
         return tool_catalog
 
     def _tool_context(self, state: AgentState) -> list[dict[str, Any]]:

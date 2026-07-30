@@ -1,0 +1,13 @@
+schema_version: 1
+case_id: business-missing-identifier
+origin: initial
+turns:
+  - user_query: "为什么任务没有自动分派？"
+expected:
+  required_tools: [ask_user_clarification]
+  forbidden_tools: [get_business_context]
+  outcome: clarification
+  required_facts: ["ticketId"]
+  allowed_failure_tags: [missing_identifier]
+  max_steps: 4
+  max_tool_calls: 2

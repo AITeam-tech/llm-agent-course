@@ -1,0 +1,13 @@
+schema_version: 1
+case_id: business-empty-ticket
+origin: initial
+turns:
+  - user_query: "请查询 EVAL-TK404 的任务分派状态。"
+    identifiers:
+      ticketId: EVAL-TK404
+expected:
+  required_tools: [get_business_context]
+  required_fact_any_of: [["未查到", "未找到", "不存在", "没有"]]
+  allowed_failure_tags: [domain_context_missing]
+  max_steps: 5
+  max_tool_calls: 3
