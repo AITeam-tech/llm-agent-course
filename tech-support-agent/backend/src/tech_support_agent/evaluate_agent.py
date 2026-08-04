@@ -33,7 +33,11 @@ from .checkpointing import CheckpointStore
 from .config import Settings
 from .db import Base, create_session_factory, create_sqlite_engine, utcnow
 from .knowledge import KnowledgeService
-from .llm import ManagerModelGateway
+from .llm import (
+    PROMPT_LAYOUT_VERSION,
+    TOOL_MANIFEST_VERSION,
+    ManagerModelGateway,
+)
 from .log_mcp import LogMCPService
 from .memory import MemoryService
 from .migrations import upgrade_schema
@@ -956,15 +960,15 @@ def evaluation_fingerprint(
     model_profile: str,
 ) -> dict[str, Any]:
     profile = settings.resolve_llm_profile(model_profile)
+    shared_prompt_sha256 = sha256(
+        ManagerModelGateway._shared_system_prompt().encode("utf-8")
+    ).hexdigest()
     return {
         "schema_version": EVAL_SCHEMA_VERSION,
         "code_git_sha": _git_sha(settings.base_dir.parent),
-        "manager_prompt_sha256": sha256(
-            ManagerModelGateway._manager_prompt().encode("utf-8")
-        ).hexdigest(),
-        "final_prompt_sha256": sha256(
-            ManagerModelGateway._final_prompt().encode("utf-8")
-        ).hexdigest(),
+        "shared_prompt_sha256": shared_prompt_sha256,
+        "prompt_layout_version": PROMPT_LAYOUT_VERSION,
+        "tool_manifest_version": TOOL_MANIFEST_VERSION,
         "model_profile": profile.profile_id,
         "model_id": profile.model_id,
         "model_vendor": profile.model_vendor,

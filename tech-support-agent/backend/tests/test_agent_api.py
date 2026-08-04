@@ -1268,6 +1268,116 @@ def test_context_assembler_renders_target_request_and_keeps_tool_pair_paired():
     assert assembly.messages[6].tool_call_id == "call-1"
 
 
+def test_context_assembler_places_agent_state_after_append_only_history():
+    history = [
+        {"role": "user", "content": "上一轮问题"},
+        {"role": "assistant", "content": "上一轮回答"},
+    ]
+    state = {
+        "active_phase": "manager",
+        "allowed_tools": ["get_business_context", "submit_final_answer"],
+        "goal": "验证工单状态",
+        "constraints": ["每轮最多调用一个工具"],
+    }
+
+    assembly = ContextAssembler().assemble(
+        system_prompt="共享规则",
+        user_query="当前问题",
+        conversation_summary="滚动摘要",
+        recent_messages=history,
+        context_events=[],
+        runtime_context={"project_key": "demo"},
+        known_identifiers={},
+        time_range={},
+        executed_tools=[],
+        input_budget_tokens=10_000,
+        tool_schema_tokens=0,
+        max_recent_messages=8,
+        max_recent_tool_results=4,
+        agent_state=state,
+    )
+
+    assert [message.type for message in assembly.messages[:5]] == [
+        "system",
+        "human",
+        "human",
+        "ai",
+        "human",
+    ]
+    assert "<session_memory>" in str(assembly.messages[1].content)
+    assert [assembly.messages[2].content, assembly.messages[3].content] == [
+        "上一轮问题",
+        "上一轮回答",
+    ]
+    assert "<agent_state>" in str(assembly.messages[4].content)
+    assert "验证工单状态" in str(assembly.messages[4].content)
+    assert "<runtime_context>" in str(assembly.messages[5].content)
+    assert assembly.messages[6].content == "当前问题"
+
+
+def test_tool_manifest_derives_manager_and_final_phase_subsets():
+    catalog = [
+        {
+            "name": "get_business_context",
+            "description": "查询业务上下文",
+            "parameters": {
+                "type": "object",
+                "properties": {"ticketId": {"type": "string"}},
+                "required": ["ticketId"],
+                "additionalProperties": False,
+            },
+        }
+    ]
+    manifest = ManagerModelGateway._build_tool_manifest(catalog)
+
+    manager_names = {
+        entry.name
+        for entry in manifest
+        if "manager" in entry.allowed_phases
+    }
+    final_names = {
+        entry.name for entry in manifest if "final" in entry.allowed_phases
+    }
+    manager_state = ManagerModelGateway._agent_state_for_phase(manifest, "manager")
+    final_state = ManagerModelGateway._agent_state_for_phase(manifest, "final")
+
+    assert manager_names == {"get_business_context", "submit_final_answer"}
+    assert final_names == {"submit_final_answer", "request_more_evidence"}
+    assert manager_state["allowed_tools"] == [
+        "get_business_context",
+        "submit_final_answer",
+    ]
+    assert final_state["allowed_tools"] == [
+        "submit_final_answer",
+        "request_more_evidence",
+    ]
+
+
+def test_final_parser_rejects_manager_only_tool_call(app_settings):
+    from langchain_core.messages import AIMessage
+
+    gateway = ManagerModelGateway(app_settings)
+    parsed = gateway._parse_model_response(
+        AIMessage(
+            content="",
+            tool_calls=[
+                {
+                    "name": "get_business_context",
+                    "args": {"ticketId": "EVAL-TK1001"},
+                    "id": "manager-only-call",
+                }
+            ],
+        ),
+        allowed_tool_names={"submit_final_answer", "request_more_evidence"},
+        tool_argument_schemas={},
+        failure_scope="final",
+    )
+
+    assert parsed.decision is None
+    assert parsed.outcome == "unregistered_tool"
+    assert parsed.failure_tag == "final_answer_unavailable"
+
+
 def test_context_assembler_only_renders_persisted_memory_without_trimming_history():
     recent_messages = [
         {"role": "user", "content": f"历史问题 {index}：需要保留的业务线索"}
@@ -2393,6 +2503,60 @@ def test_gateway_normalizes_langchain_tool_call_and_trace(app_settings, monkeypa
     assert turn.context_events[0]["call_id"] == "call-log-1"
     assert turn.model_calls[0]["provider_request_id"] == "provider-request-1"
     assert turn.model_calls[0]["response_shape"]["parse_outcome"] == "valid_tool_call"
+    assert turn.model_calls[0]["context_layout"] == {
+        "prompt_layout_version": "context-layout-v2",
+        "tool_manifest_version": "tech-support-tools-v1",
+        "active_phase": "manager",
+        "bound_tool_names": ["query_logs", "submit_final_answer"],
+    }
+
+
+def test_gateway_context_estimate_includes_agent_state_and_phase_tool_schema(
+    app_settings, monkeypatch
+):
+    captured: list[list[object]] = []
+
+    class FakeModel:
+        def get_num_tokens_from_messages(self, messages):
+            captured.append(messages)
+            return sum(len(str(message.content)) for message in messages)
+
+    settings = app_settings.with_overrides(llm_remote_enabled=True)
+    gateway = ManagerModelGateway(settings)
+    monkeypatch.setattr(gateway, "_create_model", lambda profile: FakeModel())
+
+    estimate = gateway.estimate_context_tokens(
+        model_profile=settings.llm.profile_id,
+        user_query="当前问题",
+        project_context=settings.default_project_key,
+        conversation_summary="已有摘要",
+        recent_messages=[{"role": "user", "content": "历史问题"}],
+        history_turns=None,
+        runtime_context={},
+        known_identifiers={"ticketId": "EVAL-TK1001"},
+        time_range={},
+        executed_tools=[],
+        context_events=[],
+        tool_catalog=[
+            {
+                "name": "get_business_context",
+                "description": "查询业务上下文",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"ticketId": {"type": "string"}},
+                    "required": ["ticketId"],
+                    "additionalProperties": False,
+                },
+            }
+        ],
+        purpose="manager",
+    )
+
+    assert estimate > 0
+    rendered = "\n".join(str(message.content) for message in captured[-1])
+    assert "<session_memory>" in rendered
+    assert "<agent_state>" in rendered
+    assert "EVAL-TK1001" in rendered
 
 
 def _run_gateway_manager_turn(gateway, settings, *, protocol_retries=1):

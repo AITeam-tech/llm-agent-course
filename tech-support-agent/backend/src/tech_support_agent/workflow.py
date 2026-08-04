@@ -1026,10 +1026,10 @@ class AgentWorkflow:
         executed_tools: list[dict[str, Any]],
     ) -> int:
         """按 Manager 或 Final 的真实 Prompt 形态估算候选输入 token 数。"""
-        system_prompt = (
-            ManagerModelGateway._manager_prompt()
-            if purpose == "manager"
-            else ManagerModelGateway._final_prompt()
+        tool_catalog = self._tool_catalog()
+        system_prompt = ManagerModelGateway._shared_system_prompt()
+        agent_state = ManagerModelGateway.agent_state_for_catalog(
+            tool_catalog, purpose
         )
         arguments = {
             "model_profile": state["model_profile"],
@@ -1044,7 +1044,7 @@ class AgentWorkflow:
             "time_range": state.get("time_range", {}),
             "executed_tools": executed_tools,
             "context_events": context_events,
-            "tool_catalog": self._tool_catalog(),
+            "tool_catalog": tool_catalog,
             "purpose": purpose,
             "continuation_artifact": state.get("provider_continuation_artifact"),
         }
@@ -1058,9 +1058,9 @@ class AgentWorkflow:
                 pass
         rendered_runtime = dict(runtime_context)
         rendered_runtime["project_context"] = state["project_context"]
-        tool_schema_tokens = ContextAssembler.text_token_count(
-            json.dumps(arguments["tool_catalog"], ensure_ascii=False)
-        )
+        manifest = ManagerModelGateway._build_tool_manifest(tool_catalog)
+        bound_tools = ManagerModelGateway._tools_for_phase(manifest, purpose)
+        tool_schema_tokens = ManagerModelGateway._tool_schema_tokens(bound_tools)
         assembly = ContextAssembler().assemble(
             system_prompt=system_prompt,
             user_query=state["user_query"],
@@ -1077,6 +1077,7 @@ class AgentWorkflow:
             max_recent_messages=0,
             max_recent_tool_results=0,
             tool_context_mode="evidence" if purpose == "final" else "protocol_pairs",
+            agent_state=agent_state,
         )
         return assembly.tokens_after_trim
 
@@ -1822,6 +1823,7 @@ class AgentWorkflow:
                         executed_tools=self._tool_context(state),
                         context_events=pre_call_context.context_events,
                         continuation_artifact=state.get("provider_continuation_artifact"),
+                        tool_catalog=self._tool_catalog(),
                         protocol_retries=self.settings.manager_protocol_retries,
                         timeout_seconds=self._remaining_turn_seconds(state),
                     )

@@ -66,6 +66,7 @@ class ContextAssembler:
         retain_current_tool_pairs: int | None = None,
         tool_context_mode: str = "protocol_pairs",
         history_turns: list[dict[str, Any]] | None = None,
+        agent_state: dict[str, Any] | None = None,
     ) -> ContextAssembly:
         del (
             max_recent_messages,
@@ -87,6 +88,13 @@ class ContextAssembler:
             messages.extend(self._history_turn_messages(history_turns))
         else:
             messages.extend(self._history_messages(recent_messages))
+
+        # The application-owned phase state is intentionally rendered after
+        # append-only history. This keeps the stable system/tool prefix and
+        # prior conversation eligible for same-phase prompt-prefix caching
+        # across OpenAI-compatible, Anthropic, and Gemini-style providers.
+        if agent_state:
+            messages.append(self._agent_state_message(agent_state))
 
         if tool_context_mode == "evidence":
             projection, final_message = self._project_final_context(
@@ -139,6 +147,10 @@ class ContextAssembler:
         return HumanMessage(
             content=f"<session_memory>\n{summary.strip()}\n</session_memory>"
         )
+
+    @classmethod
+    def _agent_state_message(cls, state: dict[str, Any]) -> HumanMessage:
+        return HumanMessage(content=cls._tagged_json_block("agent_state", state))
 
     @classmethod
     def _runtime_context_message(
