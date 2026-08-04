@@ -1,14 +1,18 @@
 from __future__ import annotations
 
-from openai import OpenAI
+from langchain_core.messages import SystemMessage
+from langchain_core.messages.utils import convert_to_messages
+from langchain_openai import ChatOpenAI
 
 from .config import settings
 from .core import Message
 
 
 SYSTEM_PROMPT = (
-    "你是一个电商客服。请根据当前会话内容回答，不要编造订单或物流信息；"
-    "缺少必要信息时直接向用户询问。回答简洁、自然，使用中文。"
+    "你是一个电商客服。你没有订单查询工具，也无法访问真实订单和物流系统。"
+    "收到订单号后只能确认已收到，不得声称已查询，不得编造订单状态、"
+    "发货时间或物流信息。请根据当前会话内容回答；缺少必要信息时直接向用户询问。"
+    "回答简洁、自然，使用中文。"
 )
 
 
@@ -16,9 +20,11 @@ class QwenClient:
     def __init__(self) -> None:
         self.enabled = bool(settings.qwen_api_key)
         self._client = (
-            OpenAI(
+            ChatOpenAI(
                 api_key=settings.qwen_api_key,
                 base_url=settings.qwen_base_url,
+                model=settings.qwen_model,
+                temperature=0,
             )
             if self.enabled
             else None
@@ -28,15 +34,13 @@ class QwenClient:
         if self._client is None:
             return self._fallback(messages)
 
-        result = self._client.chat.completions.create(
-            model=settings.qwen_model,
-            messages=[
-                {"role": "system", "content": SYSTEM_PROMPT},
-                *messages,
-            ],
-            temperature=0.2,
+        result = self._client.invoke(
+            [
+                SystemMessage(content=SYSTEM_PROMPT),
+                *convert_to_messages(messages),
+            ]
         )
-        return result.choices[0].message.content or "我暂时无法生成回复。"
+        return self._text_content(result.content) or "我暂时无法生成回复。"
 
     def summarize(self, messages: list[Message], previous_summary: str | None) -> str:
         if self._client is None:
@@ -57,12 +61,14 @@ class QwenClient:
             )
         summary_prompt.extend(messages)
         summary_prompt.append({"role": "user", "content": "请输出更新后的会话摘要。"})
-        result = self._client.chat.completions.create(
-            model=settings.qwen_model,
-            messages=summary_prompt,
-            temperature=0,
-        )
-        return result.choices[0].message.content or previous_summary or ""
+        result = self._client.invoke(convert_to_messages(summary_prompt))
+        return self._text_content(result.content) or previous_summary or ""
+
+    @staticmethod
+    def _text_content(content: object) -> str:
+        # Qwen 的常规回复是字符串；若兼容端返回内容块，
+        # 转成文本后仍能在教学页面上展示，不丢失响应。
+        return content if isinstance(content, str) else str(content)
 
     @staticmethod
     def _fallback(messages: list[Message]) -> str:

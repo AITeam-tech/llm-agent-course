@@ -14,7 +14,7 @@
 - Python 3.11+
 - `uv`
 - Demo 3 和 Demo 4 需要 MySQL 8
-- 调用 Qwen 时需要在 `src/short_memory_demos/config.py` 本地填写 Key，真实 Key 不得提交
+- 调用 Qwen 时需在 `.env` 中配置 `DASHSCOPE_API_KEY`，真实 Key 不得提交
 
 未配置 Key 时，项目使用本地回退回复和本地摘要，仍可观察会话隔离与压缩结果。
 
@@ -22,9 +22,12 @@
 
 ```bash
 uv sync
+cp .env.example .env
 docker compose up -d
 uv run python -m short_memory_demos
 ```
+
+只运行 Demo 1 和 Demo 2 时不需要启动 MySQL；填写 `.env` 中的 Key 即可调用 Qwen。
 
 打开 <http://127.0.0.1:8000>。
 

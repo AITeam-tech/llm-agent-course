@@ -12,7 +12,7 @@
 ## 运行边界
 
 - Python 3.11+，使用 `uv` 管理依赖。
-- Qwen 使用 OpenAI-compatible API，通过 `src/short_memory_demos/config.py` 配置；真实 Key 不得提交。
+- Qwen 使用 `langchain_openai.ChatOpenAI` 调用 OpenAI-compatible API；`src/short_memory_demos/config.py` 统一从 `.env` 或进程环境读取配置，真实 Key 不得提交。
 - 订单表和会话表只使用教学构造数据，禁止写入真实用户或订单数据。
 - Demo 3 和 Demo 4 需要 MySQL；Demo 1 和 Demo 2 不依赖 MySQL。
 - 会话只保存消息和摘要，不维护业务任务状态、中断审批或订单快照。
