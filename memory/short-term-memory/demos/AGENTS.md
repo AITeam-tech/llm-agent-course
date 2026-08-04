@@ -2,11 +2,12 @@
 
 ## 项目说明
 
-本目录是“Agent 短期记忆”课程的可运行 Demo 项目。当前包含三个独立应用：
+本目录是“Agent 短期记忆”课程的可运行 Demo 项目。当前包含四个独立应用：
 
 - Demo 01｜没有记忆的客服：无状态模型调用；
 - Demo 02｜能接上话的客服：LangGraph `MessagesState` + `InMemorySaver` 进程内会话。
 - Demo 03｜重启后还能接上话的客服：LangGraph `MessagesState` + PostgreSQL `PostgresSaver` 持久化会话。
+- Demo 04｜对话很长也不用全部发送：保留完整原始消息，用滚动摘要和最近窗口压缩模型上下文。
 
 ## 运行边界
 
@@ -17,6 +18,7 @@
 - 会话只保存消息，不维护业务任务状态、中断审批或订单快照。
 - PostgreSQL 连接必须拆分为 `POSTGRES_*` 环境变量，数据库名、账号和密码必须显式填写，不得猜测或写入源码、README 或 `.env.example`；`POSTGRES_SSLMODE` 必须保留在配置契约中，并按目标实例实际能力设置。
 - Demo 03 使用官方 `PostgresSaver` 自带 schema，不额外创建业务表或重复的消息表，也不提供 SQLite 或内存存储回退；`setup()` 仅用于教学启动，生产部署应由迁移流程执行。
+- Demo 04 的教学触发线固定为约 120 token，并保留最近 2 条原文，以便少量交互即可观察压缩；页面中的 token 数是近似值，不作为 Qwen 计费依据。
 
 ## 验证
 

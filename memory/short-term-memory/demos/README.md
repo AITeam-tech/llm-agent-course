@@ -5,6 +5,7 @@
 1. [Demo 01｜没有记忆的客服](src/short_memory_demos/demo01_stateless_chat/server.py)：每次只向模型发送当前消息。
 2. [Demo 02｜能接上话的客服](src/short_memory_demos/demo02_in_memory_checkpoint/server.py)：用 `MessagesState` 追加消息，用 `InMemorySaver` 按 `thread_id` 恢复会话。
 3. [Demo 03｜重启后还能接上话的客服](src/short_memory_demos/demo03_postgres_checkpoint/server.py)：用 PostgreSQL `PostgresSaver` 保存 checkpoint，服务重启后仍能恢复同一 thread。
+4. [Demo 04｜对话很长也不用全部发送](src/short_memory_demos/demo04_context_compression/server.py)：完整保留原始消息，用滚动摘要和最近窗口压缩本轮模型输入。
 
 ## 环境
 
@@ -49,6 +50,14 @@ uv run python -m short_memory_demos.demo03_postgres_checkpoint.server
 保持用户 ID 和 Session ID 不变，先发送“为什么我的订单还不发货？”，再发送“20260001”。停止服务并重新执行启动命令，然后发送“我刚才提供的订单号是什么？”。右侧仍会显示重启前后的完整消息，说明新进程通过 PostgreSQL 和原 `thread_id` 恢复了 checkpoint。
 
 Demo 03 只使用 `PostgresSaver` 自动维护的 `checkpoint_migrations`、`checkpoints`、`checkpoint_blobs` 和 `checkpoint_writes` 四张内部表，不额外创建订单表、用户表或消息表。
+
+在第四个终端启动 Demo 04：
+
+```bash
+uv run python -m short_memory_demos.demo04_context_compression.server
+```
+
+打开 <http://127.0.0.1:8004>。先载入构造的长对话，再追问“我刚才提供的订单号是什么？”。当工作上下文超过约 120 token 时，应用会调用 Qwen 把较早消息合并进滚动摘要，并保留最近 2 条原文。页面左侧继续显示完整记录，右侧只显示本轮实际发给回答模型的“摘要 + 最近窗口”，同时对比消息数和估算 token。估算值只用于观察压缩幅度，不等同于 Qwen 的计费 token。
 
 ## 验证
 
