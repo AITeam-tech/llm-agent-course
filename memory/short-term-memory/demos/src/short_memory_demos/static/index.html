@@ -113,7 +113,7 @@
         }
       });
       fetch("/api/health").then((r) => r.json()).then((data) => {
-        $("health").textContent = data.qwen_configured ? "Qwen 已配置" : "当前为本地回退回复";
+        $("health").textContent = data.ok ? "Qwen 已连接" : "服务状态异常";
       }).catch(() => { $("health").textContent = "服务状态未知"; });
     </script>
   </body>

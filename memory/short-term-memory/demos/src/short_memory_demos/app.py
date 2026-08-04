@@ -30,7 +30,8 @@ async def index():
 
 @app.get("/api/health")
 async def health():
-    return {"ok": True, "qwen_configured": service.llm.enabled}
+    # 缺少 Qwen Key 时应用会在导入配置时直接失败，能进入此路由即表示配置完整。
+    return {"ok": True}
 
 
 @app.post("/api/chat")

@@ -1,5 +1,7 @@
+import pytest
+
 from short_memory_demos.compression import SUMMARY_PREFIX, compress_messages
-from short_memory_demos.llm import QwenClient
+from short_memory_demos.config import load_settings
 from short_memory_demos.memory_flow import (
     MemoryConversation,
     run_stateless_conversation,
@@ -31,20 +33,11 @@ def test_demo01_only_sends_the_current_message():
     assert [item["content"] for item in result["messages"]] == ["20260001"]
 
 
-def test_local_fallback_exposes_the_difference_between_demo01_and_demo02():
-    without_history = QwenClient._fallback(
-        [{"role": "user", "content": "20260001"}]
-    )
-    with_history = QwenClient._fallback(
-        [
-            {"role": "user", "content": "为什么我的订单还不发货？"},
-            {"role": "assistant", "content": "请提供订单号。"},
-            {"role": "user", "content": "20260001"},
-        ]
-    )
+def test_missing_qwen_key_fails_configuration(monkeypatch):
+    monkeypatch.delenv("DASHSCOPE_API_KEY")
 
-    assert "请说明" in without_history
-    assert "我记得你在询问发货问题" in with_history
+    with pytest.raises(RuntimeError, match="DASHSCOPE_API_KEY"):
+        load_settings()
 
 
 def test_demo02_restores_messages_from_the_same_thread():
