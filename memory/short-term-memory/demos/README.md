@@ -59,7 +59,7 @@ uv run python -m short_memory_demos.demo04_context_compression.server
 
 Demo 04 使用与 Demo 03 相同的 PostgreSQL checkpoint schema 和 `thread_id` 规则。可以先在 Demo 03 使用某个用户 ID、Session ID 完成几轮对话，再用相同 ID 打开 Demo 04 继续追问；Demo 04 会恢复已有消息，并在模型上下文超过约 120 token 或 6 条消息时由 LangChain `SummarizationMiddleware` 调用 Qwen 生成摘要，同时保留最近 2 条原文。
 
-摘要触发后，中间件会用摘要消息覆盖 checkpoint 当前 state 中的旧消息。页面左侧显示压缩后的 checkpoint 消息，右侧显示本轮模型使用的“摘要 + 最近窗口”。页面中的 token 是近似值，不等同于 Qwen 的计费 token。
+摘要触发后，中间件会用摘要消息覆盖 checkpoint 当前 state 中的旧消息。页面会播放“恢复旧 state、摘要早期消息、替换 messages、保存新 checkpoint”的四步动画；左侧显示压缩后的 checkpoint 消息，右侧显示本轮模型使用的“摘要 + 最近窗口”。页面中的 token 是近似值，不等同于 Qwen 的计费 token。
 
 ## 验证
 

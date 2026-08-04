@@ -147,6 +147,8 @@ class ContextCompressionChat:
             else round((1 - context_tokens / before_tokens) * 100)
         )
         return {
+            # 仅随本轮响应返回，用于页面演示压缩过程，不会写回 checkpoint。
+            "before_context": [_as_message_dict(item) for item in before_input],
             "messages": [_as_message_dict(item) for item in messages],
             "model_context": [_as_message_dict(item) for item in model_context],
             "metrics": {

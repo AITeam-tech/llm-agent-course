@@ -40,6 +40,33 @@
       .command:disabled { cursor: default; opacity: .55; }
       .policy { margin: 14px 0 0; display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; }
       .policy-line { flex: 1; height: 1px; background: var(--line); }
+      .compression-visual { margin-top: 14px; border: 1px solid var(--line); background: var(--paper); }
+      .visual-header { min-height: 52px; padding: 10px 14px; border-bottom: 1px solid var(--soft-line); display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+      .visual-title { margin: 0; font-size: 14px; font-weight: 700; }
+      .visual-status { margin-top: 3px; color: var(--muted); font-size: 12px; }
+      .animation-stage { display: grid; grid-template-columns: minmax(0, 1fr) 210px minmax(0, 1fr); min-height: 230px; }
+      .animation-lane { min-width: 0; padding: 12px 14px 14px; }
+      .animation-lane + .animation-operation { border-left: 1px solid var(--soft-line); }
+      .animation-operation + .animation-lane { border-left: 1px solid var(--soft-line); }
+      .lane-label { margin-bottom: 9px; color: var(--muted); font-size: 11px; font-weight: 700; text-transform: uppercase; }
+      .animation-messages { display: grid; align-content: start; gap: 6px; min-height: 168px; }
+      .animation-message { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 8px; align-items: center; min-height: 30px; padding: 6px 8px; border-left: 3px solid #9aa7b3; background: #f7f9fa; transition: transform .38s ease, opacity .38s ease, background-color .38s ease; }
+      .animation-message.user { border-left-color: var(--green); }
+      .animation-message.assistant { border-left-color: var(--blue); }
+      .animation-message.summary { border-left-color: var(--amber); background: var(--amber-soft); }
+      .animation-message .mini-role { color: var(--muted); font-size: 10px; font-weight: 700; text-transform: uppercase; }
+      .animation-message .mini-content { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+      .animation-message.is-summarized { opacity: .18; transform: translateX(26px) scale(.97); }
+      .animation-message.is-preserved { background: var(--green-soft); transform: translateX(8px); }
+      .animation-message.is-entering { animation: message-enter .42s ease both; }
+      .animation-operation { display: grid; place-content: center; gap: 10px; padding: 16px; text-align: center; background: #fbfcfd; }
+      .middleware-node { min-height: 48px; display: grid; place-items: center; border: 1px solid #aab5bf; border-radius: 6px; padding: 8px 10px; background: var(--paper); color: #34404b; font-size: 12px; font-weight: 700; transition: border-color .3s ease, background-color .3s ease, transform .3s ease; }
+      .middleware-node.is-active { border-color: var(--amber); background: var(--amber-soft); transform: scale(1.03); }
+      .operation-arrow { color: var(--muted); font-size: 20px; line-height: 1; }
+      .operation-text { min-height: 32px; color: var(--muted); font-size: 11px; line-height: 1.45; }
+      .checkpoint-flash { animation: checkpoint-flash .7s ease; }
+      @keyframes message-enter { from { opacity: 0; transform: translateX(-18px); } to { opacity: 1; transform: translateX(0); } }
+      @keyframes checkpoint-flash { 0%, 100% { background: #fbfcfd; } 45% { background: var(--blue-soft); } }
       .metrics { margin: 14px 0; display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); background: var(--paper); }
       .metric { min-width: 0; padding: 13px 15px; }
       .metric + .metric { border-left: 1px solid var(--soft-line); }
@@ -73,6 +100,10 @@
         .controls { grid-template-columns: 1fr 1fr; }
         .metrics { grid-template-columns: 1fr; }
         .metric + .metric { border-left: 0; border-top: 1px solid var(--soft-line); }
+        .animation-stage { grid-template-columns: 1fr; }
+        .animation-operation { min-height: 150px; border-top: 1px solid var(--soft-line); border-bottom: 1px solid var(--soft-line); }
+        .animation-lane + .animation-operation, .animation-operation + .animation-lane { border-left: 0; }
+        .operation-arrow { transform: rotate(90deg); }
         .workspace { grid-template-columns: 1fr; }
         .panel + .panel { border-left: 0; border-top: 1px solid var(--line); }
         .messages { min-height: 300px; max-height: 420px; }
@@ -86,6 +117,12 @@
         .command { width: 100%; }
         .policy { align-items: flex-start; flex-direction: column; }
         .policy-line { width: 100%; flex: none; }
+        .visual-header { align-items: stretch; flex-direction: column; }
+        .visual-header .command { width: 100%; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .animation-message, .middleware-node { transition: none; }
+        .animation-message.is-entering, .checkpoint-flash { animation: none; }
       }
     </style>
   </head>
@@ -108,6 +145,31 @@
         <span class="policy-line"></span>
         <span>token 为近似值</span>
       </div>
+
+      <section class="compression-visual" aria-labelledby="compressionTitle">
+        <div class="visual-header">
+          <div>
+            <h2 id="compressionTitle" class="visual-title">压缩过程</h2>
+            <div id="animationStatus" class="visual-status" aria-live="polite">发送消息后展示本轮状态变化</div>
+          </div>
+          <button id="replay" class="command" type="button" disabled>播放过程</button>
+        </div>
+        <div class="animation-stage">
+          <div class="animation-lane">
+            <div class="lane-label">压缩前 messages</div>
+            <div id="animationBefore" class="animation-messages"><div class="empty">等待本轮消息</div></div>
+          </div>
+          <div class="animation-operation">
+            <div id="middlewareNode" class="middleware-node">SummarizationMiddleware</div>
+            <div class="operation-arrow" aria-hidden="true">→</div>
+            <div id="operationText" class="operation-text">检查 token 和消息数量</div>
+          </div>
+          <div class="animation-lane">
+            <div class="lane-label">压缩后的模型输入</div>
+            <div id="animationAfter" class="animation-messages"><div class="empty">等待压缩结果</div></div>
+          </div>
+        </div>
+      </section>
 
       <section class="metrics" aria-label="上下文压缩指标">
         <div class="metric">
@@ -154,6 +216,9 @@
     <script>
       const byId = (id) => document.getElementById(id);
       const buttons = ["reset", "send"];
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      let animationData = null;
+      let animationRun = 0;
 
       function sessionBody(extra = {}) {
         return {
@@ -196,6 +261,115 @@
         target.lastElementChild.scrollIntoView({ block: "nearest" });
       }
 
+      function compactMessages(messages) {
+        if (messages.length <= 8) return messages;
+        return [
+          ...messages.slice(0, 5),
+          { role: "system", content: `中间省略 ${messages.length - 7} 条消息` },
+          ...messages.slice(-2),
+        ];
+      }
+
+      function renderAnimationMessages(targetId, messages, hidden = false) {
+        const target = byId(targetId);
+        target.replaceChildren();
+        if (!messages.length) {
+          const empty = document.createElement("div");
+          empty.className = "empty";
+          empty.textContent = "暂无消息";
+          target.appendChild(empty);
+          return;
+        }
+        compactMessages(messages).forEach((message) => {
+          const item = document.createElement("div");
+          item.className = `animation-message ${message.role}`;
+          if (hidden) item.style.opacity = "0";
+          const role = document.createElement("span");
+          role.className = "mini-role";
+          role.textContent = roleLabel(message.role);
+          const content = document.createElement("span");
+          content.className = "mini-content";
+          content.textContent = message.content;
+          item.append(role, content);
+          target.appendChild(item);
+        });
+      }
+
+      const wait = (milliseconds) => new Promise((resolve) => {
+        window.setTimeout(resolve, reducedMotion ? 0 : milliseconds);
+      });
+
+      function prepareAnimation(data) {
+        animationRun += 1;
+        const hasInput = Boolean(data.before_context?.length);
+        animationData = hasInput && data.compressed ? data : null;
+        byId("replay").disabled = !animationData;
+        byId("middlewareNode").classList.remove("is-active");
+        renderAnimationMessages("animationBefore", data.before_context || []);
+        renderAnimationMessages("animationAfter", data.model_context || [], true);
+
+        if (!hasInput) {
+          byId("animationStatus").textContent = "发送消息后展示本轮状态变化";
+          byId("operationText").textContent = "检查 token 和消息数量";
+          return;
+        }
+        if (!data.compressed) {
+          byId("animationStatus").textContent = "本轮未达到压缩阈值";
+          byId("operationText").textContent = "messages 保持不变";
+          byId("animationAfter").querySelectorAll(".animation-message").forEach((item) => {
+            item.style.opacity = "1";
+          });
+          return;
+        }
+        playCompressionAnimation();
+      }
+
+      async function playCompressionAnimation() {
+        if (!animationData) return;
+        const run = ++animationRun;
+        const keep = animationData.policy.keep_messages;
+        const beforeItems = [...byId("animationBefore").querySelectorAll(".animation-message")];
+        const afterItems = [...byId("animationAfter").querySelectorAll(".animation-message")];
+
+        beforeItems.forEach((item) => {
+          item.classList.remove("is-summarized", "is-preserved");
+        });
+        afterItems.forEach((item) => {
+          item.classList.remove("is-entering");
+          item.style.opacity = "0";
+        });
+        byId("middlewareNode").classList.remove("is-active");
+        byId("rawMessages").classList.remove("checkpoint-flash");
+        byId("animationStatus").textContent = "1 / 4　恢复 checkpoint，并追加本轮用户消息";
+        byId("operationText").textContent = "读取压缩前 messages";
+        await wait(650);
+        if (run !== animationRun) return;
+
+        byId("animationStatus").textContent = "2 / 4　达到阈值，摘要早期消息";
+        byId("operationText").textContent = "旧消息交给摘要模型，最近消息原样保留";
+        byId("middlewareNode").classList.add("is-active");
+        beforeItems.forEach((item, index) => {
+          item.classList.add(index < beforeItems.length - keep ? "is-summarized" : "is-preserved");
+        });
+        await wait(900);
+        if (run !== animationRun) return;
+
+        byId("animationStatus").textContent = "3 / 4　清空旧 state，写入摘要和最近消息";
+        byId("operationText").textContent = "RemoveMessage(REMOVE_ALL_MESSAGES) 后写入新 messages";
+        afterItems.forEach((item, index) => {
+          item.style.opacity = "1";
+          item.style.animationDelay = `${index * 90}ms`;
+          item.classList.add("is-entering");
+        });
+        await wait(900);
+        if (run !== animationRun) return;
+
+        byId("animationStatus").textContent = "4 / 4　生成回答并保存新的 checkpoint";
+        byId("operationText").textContent = "新 checkpoint 指向压缩后的 messages 版本";
+        byId("middlewareNode").classList.remove("is-active");
+        byId("rawMessages").classList.add("checkpoint-flash");
+      }
+
       function render(data) {
         const metrics = data.metrics;
         // 左栏是回答完成后的 checkpoint；右栏排除了刚生成的回答，表示本轮模型输入的会话消息部分。
@@ -212,6 +386,7 @@
         byId("rawBadge").textContent = `${(data.messages || []).length} 条`;
         byId("contextBadge").textContent = `${(data.model_context || []).length} 条`;
         byId("policy").textContent = `超过约 ${data.policy.trigger_tokens} token 或 ${data.policy.trigger_messages} 条消息时压缩，保留最近 ${data.policy.keep_messages} 条原文`;
+        prepareAnimation(data);
       }
 
       async function post(path, body) {
@@ -254,6 +429,7 @@
 
       byId("reset").addEventListener("click", () => runAction("reset"));
       byId("send").addEventListener("click", () => runAction("send"));
+      byId("replay").addEventListener("click", playCompressionAnimation);
       byId("message").addEventListener("keydown", (event) => {
         if (event.key === "Enter" && !event.shiftKey) {
           event.preventDefault();
