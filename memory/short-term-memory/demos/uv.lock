@@ -444,20 +444,6 @@ wheels = [
 ]
 
 [[package]]
-name = "langgraph-checkpoint-mysql"
-version = "2.0.17"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "langgraph-checkpoint" },
-    { name = "orjson" },
-    { name = "typing-extensions" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/4a/5b/ee58fdc0ca5d88ca17499fee39be863a20d221681700d14b58f63c6dc257/langgraph_checkpoint_mysql-2.0.17.tar.gz", hash = "sha256:e6afc559c4a4ac7fc68afb8bee6dd91a3e53761e2bcaf6d837b126b766205d1e", size = 219019, upload-time = "2025-08-22T21:37:50.962Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/e1/c3/42c3ed598b11b07d81678747085d383ac39ed7ed9249446cdfa0e77b3bc8/langgraph_checkpoint_mysql-2.0.17-py3-none-any.whl", hash = "sha256:a7e2b35344f947f778d82ba5ce3fe60c58fe2dd0eb8b9c35ad381ea5f20607b3", size = 38322, upload-time = "2025-08-22T21:37:49.843Z" },
-]
-
-[[package]]
 name = "langgraph-prebuilt"
 version = "0.6.5"
 source = { registry = "https://pypi.org/simple" }
@@ -788,15 +774,6 @@ wheels = [
 ]
 
 [[package]]
-name = "pymysql"
-version = "1.2.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/c9/bc/1c6a92f385940f727daeecf3bacaf186e03875dff57197801046c583bcf0/pymysql-1.2.0.tar.gz", hash = "sha256:6c7b17ca686988104d7426c27895b455cdeea3e9d3ceb1270f0c3704fead8c33", size = 49021, upload-time = "2026-05-19T08:26:22.302Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/c4/bd/2534e130295c8cfd4f0a2e31623baab7502278f1e97bcfe61db75656a77f/pymysql-1.2.0-py3-none-any.whl", hash = "sha256:62169ce6d5510f08e140c5e7990ee884a9764024e4a9a27b2cc11f1099322ae0", size = 45716, upload-time = "2026-05-19T08:26:20.974Z" },
-]
-
-[[package]]
 name = "pytest"
 version = "8.4.2"
 source = { registry = "https://pypi.org/simple" }
@@ -1015,9 +992,7 @@ dependencies = [
     { name = "fastapi" },
     { name = "langchain-openai" },
     { name = "langgraph" },
-    { name = "langgraph-checkpoint-mysql" },
     { name = "pydantic" },
-    { name = "pymysql" },
     { name = "python-dotenv" },
     { name = "uvicorn", extra = ["standard"] },
 ]
@@ -1032,9 +1007,7 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.115,<1" },
     { name = "langchain-openai", specifier = ">=1.0,<2.0" },
     { name = "langgraph", specifier = "==0.6.11" },
-    { name = "langgraph-checkpoint-mysql", specifier = "==2.0.17" },
     { name = "pydantic", specifier = ">=2.10,<3" },
-    { name = "pymysql", specifier = ">=1.1,<2" },
     { name = "python-dotenv", specifier = ">=1.0,<2.0" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.34,<1" },
 ]

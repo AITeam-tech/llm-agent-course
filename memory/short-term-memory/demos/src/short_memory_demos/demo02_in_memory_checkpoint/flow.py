@@ -6,8 +6,8 @@ from langchain_core.messages import AIMessage, BaseMessage
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, MessagesState, StateGraph
 
-from .core import Message
-from .llm import QwenClient
+from ..core import Message
+from ..llm import QwenClient
 
 
 def _as_message_dict(message: BaseMessage) -> Message:
@@ -19,14 +19,8 @@ def _as_message_dict(message: BaseMessage) -> Message:
     return {"role": role, "content": str(message.content)}
 
 
-def run_stateless_conversation(llm: QwenClient, message: str) -> dict[str, Any]:
-    """Demo 01：只把当前输入交给模型，不读取或保存任何历史消息。"""
-    messages: list[Message] = [{"role": "user", "content": message}]
-    return {"answer": llm.reply(messages), "messages": messages}
-
-
-class MemoryConversation:
-    """Demo 02：使用 LangGraph 内存 Checkpointer 保存不同 thread 的消息。"""
+class InMemoryCheckpointChat:
+    """使用 LangGraph 内存 Checkpointer 保存不同 thread 的消息。"""
 
     def __init__(self, llm: QwenClient) -> None:
         builder = StateGraph(MessagesState)
@@ -56,8 +50,8 @@ class MemoryConversation:
         session_id: str,
         message: str,
     ) -> dict[str, Any]:
-        # 同一用户的不同会话，以及不同用户碰巧使用的同名会话，都必须对应
-        # 不同 thread_id，避免 Checkpointer 恢复到别人的消息状态。
+        # 服务端把用户 ID 和会话 ID 组合成隔离键，避免不同用户使用
+        # 同名会话时，Checkpointer 恢复到对方的消息状态。
         config = {"configurable": {"thread_id": f"{user_id}:{session_id}"}}
         result = self.graph.invoke(
             {"messages": [{"role": "user", "content": message}]},

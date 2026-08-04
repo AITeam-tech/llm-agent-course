@@ -20,9 +20,6 @@ class Settings:
     qwen_api_key: str
     qwen_base_url: str
     qwen_model: str
-    mysql_url: str
-    app_host: str
-    app_port: int
 
 
 def load_settings() -> Settings:
@@ -36,12 +33,6 @@ def load_settings() -> Settings:
         qwen_api_key=api_key,
         qwen_base_url=os.getenv("QWEN_BASE_URL", QWEN_BASE_URL),
         qwen_model=os.getenv("QWEN_MODEL", "qwen-plus"),
-        mysql_url=os.getenv(
-            "MYSQL_URL",
-            "mysql+pymysql://short_memory:short_memory@127.0.0.1:3306/short_memory",
-        ),
-        app_host=os.getenv("APP_HOST", "127.0.0.1"),
-        app_port=int(os.getenv("APP_PORT", "8000")),
     )
 
 

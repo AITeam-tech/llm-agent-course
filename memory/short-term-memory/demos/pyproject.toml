@@ -7,9 +7,7 @@ dependencies = [
   "fastapi>=0.115,<1",
   "langchain-openai>=1.0,<2.0",
   "langgraph==0.6.11",
-  "langgraph-checkpoint-mysql==2.0.17",
   "pydantic>=2.10,<3",
-  "pymysql>=1.1,<2",
   "python-dotenv>=1.0,<2.0",
   "uvicorn[standard]>=0.34,<1",
 ]
