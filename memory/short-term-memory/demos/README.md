@@ -4,12 +4,14 @@
 
 1. [Demo 01｜没有记忆的客服](src/short_memory_demos/demo01_stateless_chat/server.py)：每次只向模型发送当前消息。
 2. [Demo 02｜能接上话的客服](src/short_memory_demos/demo02_in_memory_checkpoint/server.py)：用 `MessagesState` 追加消息，用 `InMemorySaver` 按 `thread_id` 恢复会话。
+3. [Demo 03｜重启后还能接上话的客服](src/short_memory_demos/demo03_postgres_checkpoint/server.py)：用 PostgreSQL `PostgresSaver` 保存 checkpoint，服务重启后仍能恢复同一 thread。
 
 ## 环境
 
 - Python 3.11+
 - `uv`
 - 调用 Qwen 时需在 `.env` 中配置 `DASHSCOPE_API_KEY`，真实 Key 不得提交
+- Demo 03 连接 `llm-agent-course.rwlb.rds.aliyuncs.com:5432`，需在 `.env` 中填写 `POSTGRES_USER` 和 `POSTGRES_PASSWORD`
 
 未配置 Key 时应用会直接启动失败，不提供本地回退模型。
 
@@ -35,6 +37,16 @@ uv run python -m short_memory_demos.demo02_in_memory_checkpoint.server
 ```
 
 打开 <http://127.0.0.1:8002>。保持用户 ID 和 Session ID 不变，依次发送上述两条消息，右侧会出现恢复后的完整消息。更换任意一个 ID 可验证会话隔离，重启进程可验证内存状态会丢失。
+
+在第三个终端启动 Demo 03：
+
+```bash
+uv run python -m short_memory_demos.demo03_postgres_checkpoint.server
+```
+
+打开 <http://127.0.0.1:8003>。首次启动会调用 `PostgresSaver.setup()` 创建 checkpoint 表，因此数据库账号需要建表权限。示例默认连接 `postgres` 数据库，并根据当前实例能力设置 `sslmode=prefer`；如果管理员分配了其他数据库，请修改 `.env` 中的 `POSTGRES_DB`。生产实例支持 TLS 时，应把 `POSTGRES_SSLMODE` 改为 `require` 或更严格的校验模式。
+
+保持用户 ID 和 Session ID 不变，先发送“为什么我的订单还不发货？”，再发送“20260001”。停止服务并重新执行启动命令，然后发送“我刚才提供的订单号是什么？”。右侧仍会显示重启前后的完整消息，说明新进程通过 PostgreSQL 和原 `thread_id` 恢复了 checkpoint。
 
 ## 验证
 

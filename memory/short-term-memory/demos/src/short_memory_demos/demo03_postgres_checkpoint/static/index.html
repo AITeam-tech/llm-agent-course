@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Demo 03 | 重启后还能接上话的客服</title>
+    <style>
+      :root { color-scheme: light; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: #f4f6f8; color: #1f2933; }
+      header { border-bottom: 1px solid #d9e0e7; background: #fff; }
+      .header-inner, main { width: min(1120px, calc(100% - 32px)); margin: 0 auto; }
+      .header-inner { min-height: 88px; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+      .demo-id { color: #155e75; font-size: 13px; font-weight: 700; text-transform: uppercase; }
+      h1 { margin: 4px 0 0; font-size: 25px; letter-spacing: 0; }
+      .status { color: #52606d; font-size: 13px; }
+      main { padding: 24px 0 32px; }
+      .session-bar { margin-bottom: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+      label { display: grid; gap: 6px; color: #52606d; font-size: 12px; }
+      input, textarea, button { font: inherit; }
+      input, textarea { border: 1px solid #b8c2cc; border-radius: 6px; padding: 9px 10px; background: #fff; }
+      .workspace { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(300px, .9fr); min-height: 560px; border: 1px solid #d9e0e7; background: #fff; }
+      .conversation { min-width: 0; display: grid; grid-template-rows: auto 1fr auto; border-right: 1px solid #d9e0e7; }
+      .panel-title { min-height: 48px; margin: 0; padding: 14px 16px; border-bottom: 1px solid #e5e9ee; font-size: 14px; font-weight: 650; }
+      .chat { min-height: 390px; padding: 18px; display: grid; align-content: start; gap: 10px; overflow-y: auto; }
+      .bubble { max-width: 82%; padding: 10px 12px; border-radius: 7px; white-space: pre-wrap; line-height: 1.55; font-size: 14px; }
+      .user { justify-self: end; background: #d9f0f5; }
+      .assistant { justify-self: start; border: 1px solid #d9e0e7; background: #f8fafb; }
+      .composer { display: grid; grid-template-columns: 1fr auto; gap: 10px; padding: 14px; border-top: 1px solid #e5e9ee; }
+      textarea { width: 100%; min-height: 56px; resize: vertical; }
+      button { min-width: 76px; border: 0; border-radius: 6px; padding: 10px 16px; background: #0e7490; color: #fff; font-weight: 650; cursor: pointer; }
+      button:disabled { opacity: .55; cursor: default; }
+      .context { min-width: 0; background: #fbfcfd; }
+      .context-list { margin: 0; padding: 14px; display: grid; gap: 10px; max-height: 510px; overflow-y: auto; }
+      .context-message { border-left: 3px solid #0e7490; padding: 8px 10px; background: #fff; }
+      .context-role { margin-bottom: 4px; color: #52606d; font-size: 11px; font-weight: 700; text-transform: uppercase; }
+      .context-content { overflow-wrap: anywhere; white-space: pre-wrap; font-size: 13px; line-height: 1.45; }
+      .empty { color: #7b8794; font-size: 13px; }
+      @media (max-width: 760px) {
+        .header-inner { align-items: flex-start; flex-direction: column; justify-content: center; }
+        .session-bar, .workspace { grid-template-columns: 1fr; }
+        .conversation { border-right: 0; border-bottom: 1px solid #d9e0e7; }
+        .chat { min-height: 330px; }
+        .composer { grid-template-columns: 1fr; }
+        button { min-height: 44px; }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="header-inner">
+        <div><div class="demo-id">Demo 03</div><h1>重启后还能接上话的客服</h1></div>
+        <div id="health" class="status">连接中</div>
+      </div>
+    </header>
+    <main>
+      <section class="session-bar">
+        <label>用户 ID<input id="user" value="customer-1001" /></label>
+        <label>Session ID<input id="session" value="shipping-01" /></label>
+      </section>
+      <section class="workspace">
+        <div class="conversation">
+          <h2 class="panel-title">对话</h2>
+          <div id="chat" class="chat"></div>
+          <div class="composer">
+            <textarea id="message" aria-label="消息" placeholder="输入消息"></textarea>
+            <button id="send" type="button">发送</button>
+          </div>
+        </div>
+        <aside class="context">
+          <h2 class="panel-title">PostgreSQL Checkpoint 中的消息</h2>
+          <div id="context" class="context-list"><div class="empty">暂无消息</div></div>
+        </aside>
+      </section>
+    </main>
+    <script>
+      const byId = (id) => document.getElementById(id);
+
+      function addBubble(role, content) {
+        const bubble = document.createElement("div");
+        bubble.className = `bubble ${role}`;
+        bubble.textContent = content;
+        byId("chat").appendChild(bubble);
+        bubble.scrollIntoView({ block: "nearest" });
+      }
+
+      function renderContext(messages) {
+        const context = byId("context");
+        context.replaceChildren();
+        messages.forEach((message) => {
+          const item = document.createElement("div");
+          item.className = "context-message";
+          const role = document.createElement("div");
+          role.className = "context-role";
+          role.textContent = message.role;
+          const content = document.createElement("div");
+          content.className = "context-content";
+          content.textContent = message.content;
+          item.append(role, content);
+          context.appendChild(item);
+        });
+      }
+
+      async function send() {
+        const input = byId("message");
+        const message = input.value.trim();
+        if (!message) return;
+        addBubble("user", message);
+        byId("send").disabled = true;
+        try {
+          const response = await fetch("/api/chat", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              user_id: byId("user").value.trim(),
+              session_id: byId("session").value.trim(),
+              message,
+            }),
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.detail || "请求失败");
+          addBubble("assistant", data.answer);
+          renderContext(data.messages);
+          input.value = "";
+        } catch (error) {
+          addBubble("assistant", `请求失败：${error.message}`);
+        } finally {
+          byId("send").disabled = false;
+          input.focus();
+        }
+      }
+
+      byId("send").addEventListener("click", send);
+      ["user", "session"].forEach((id) => {
+        byId(id).addEventListener("input", () => {
+          byId("chat").replaceChildren();
+          byId("context").innerHTML = '<div class="empty">暂无消息</div>';
+        });
+      });
+      byId("message").addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && !event.shiftKey) {
+          event.preventDefault();
+          send();
+        }
+      });
+      fetch("/api/health")
+        .then((response) => response.json())
+        .then(() => { byId("health").textContent = "PostgreSQL 已配置"; })
+        .catch(() => { byId("health").textContent = "服务状态未知"; });
+    </script>
+  </body>
+</html>

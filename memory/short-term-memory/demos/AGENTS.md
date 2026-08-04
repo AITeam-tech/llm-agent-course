@@ -2,10 +2,11 @@
 
 ## 项目说明
 
-本目录是“Agent 短期记忆”课程的可运行 Demo 项目。当前包含两个独立应用：
+本目录是“Agent 短期记忆”课程的可运行 Demo 项目。当前包含三个独立应用：
 
 - Demo 01｜没有记忆的客服：无状态模型调用；
 - Demo 02｜能接上话的客服：LangGraph `MessagesState` + `InMemorySaver` 进程内会话。
+- Demo 03｜重启后还能接上话的客服：LangGraph `MessagesState` + PostgreSQL `PostgresSaver` 持久化会话。
 
 ## 运行边界
 
@@ -14,6 +15,7 @@
 - 订单表和会话表只使用教学构造数据，禁止写入真实用户或订单数据。
 - 每个 Demo 必须在自身的 `src/short_memory_demos/<demo_name>/` 包内放置独立的 `server.py`、FastAPI 入口和页面，并使用固定端口；不得用一个下拉框切换多个 Demo。所有启动命令和环境要求集中写在 `demos/README.md`，不为每个 Demo 重复编写 README。
 - 会话只保存消息，不维护业务任务状态、中断审批或订单快照。
+- PostgreSQL 连接必须拆分为 `POSTGRES_*` 环境变量，真实账号和密码不得写入源码、README 或 `.env.example`；`POSTGRES_SSLMODE` 必须显式保留在配置契约中，并按目标实例实际能力设置。
 
 ## 验证
 

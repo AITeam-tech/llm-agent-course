@@ -4,6 +4,7 @@ import os
 from dataclasses import dataclass
 
 from dotenv import load_dotenv
+from psycopg.conninfo import make_conninfo
 
 
 QWEN_BASE_URL = (
@@ -22,6 +23,11 @@ class Settings:
     qwen_model: str
 
 
+@dataclass(frozen=True)
+class PostgresSettings:
+    connection_string: str
+
+
 def load_settings() -> Settings:
     api_key = os.getenv("DASHSCOPE_API_KEY")
     if not api_key:
@@ -33,6 +39,37 @@ def load_settings() -> Settings:
         qwen_api_key=api_key,
         qwen_base_url=os.getenv("QWEN_BASE_URL", QWEN_BASE_URL),
         qwen_model=os.getenv("QWEN_MODEL", "qwen-plus"),
+    )
+
+
+def load_postgres_settings() -> PostgresSettings:
+    user = os.getenv("POSTGRES_USER")
+    password = os.getenv("POSTGRES_PASSWORD")
+    missing = [
+        name
+        for name, value in (
+            ("POSTGRES_USER", user),
+            ("POSTGRES_PASSWORD", password),
+        )
+        if not value
+    ]
+    if missing:
+        raise RuntimeError(
+            f"未配置 {', '.join(missing)}，请先在 demos/.env 或进程环境中设置。"
+        )
+
+    # 使用 psycopg 生成连接串，密码中的 +、= 等字符无需手工 URL 编码。
+    return PostgresSettings(
+        connection_string=make_conninfo(
+            host=os.getenv(
+                "POSTGRES_HOST", "llm-agent-course.rwlb.rds.aliyuncs.com"
+            ),
+            port=os.getenv("POSTGRES_PORT", "5432"),
+            dbname=os.getenv("POSTGRES_DB", "postgres"),
+            user=user,
+            password=password,
+            sslmode=os.getenv("POSTGRES_SSLMODE", "prefer"),
+        )
     )
 
 
