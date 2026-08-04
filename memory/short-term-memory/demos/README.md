@@ -5,7 +5,7 @@
 页面提供四种模式：
 
 1. 无记忆客服：每次只向模型发送当前消息。
-2. 内存会话消息：按 `user_id + session_id` 保存消息，并自动摘要较早内容。
+2. LangGraph 内存会话：用 `MessagesState` 追加消息，用 `InMemorySaver` 按 `thread_id` 恢复会话。
 3. MySQL 会话消息：把同样的消息列表持久化到 MySQL。
 4. LangGraph Checkpoint：使用 `MessagesState` 与 MySQL Checkpointer 保存消息，达到阈值后生成滚动摘要。
 
@@ -28,7 +28,7 @@ uv run python -m short_memory_demos
 
 打开 <http://127.0.0.1:8000>。
 
-先发送“为什么我的订单还不发货？”，再发送“20260001”，可以观察同一会话如何接续。继续发送多轮消息后，Demo 2、Demo 3 和 Demo 4 会把较早对话压缩为摘要，并保留最近两条原始消息。
+先发送“为什么我的订单还不发货？”，再发送“20260001”。Demo 1 第二轮只能看到编号；Demo 2 使用同一个用户 ID 和 Session ID 时能恢复第一轮消息。更换其中任意一个 ID 可以观察会话隔离；重启服务后，Demo 2 的内存会话会丢失。Demo 3 和 Demo 4 继续演示持久化与摘要压缩。
 
 ## 验证
 

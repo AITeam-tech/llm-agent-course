@@ -71,7 +71,10 @@ class QwenClient:
             return "请告诉我需要处理的问题。"
         current = user_messages[-1]
         if current.isdigit() and len(current) == 8:
-            return f"我记得你在询问发货问题，已收到订单号 {current}。"
+            earlier_messages = user_messages[:-1]
+            if any("发货" in item or "订单" in item for item in earlier_messages):
+                return f"我记得你在询问发货问题，已收到订单号 {current}。"
+            return f"已收到编号 {current}，请说明需要查询的问题。"
         return "我可以帮你查询发货进度，请提供订单号。"
 
     @staticmethod

@@ -5,7 +5,7 @@
 本目录是“Agent 短期记忆”课程的可运行 Demo 项目，提供一个简洁网页和四种后端模式：
 
 - Demo 1：无记忆客服；
-- Demo 2：纯 Python 内存会话消息；
+- Demo 2：LangGraph `MessagesState` + `InMemorySaver` 进程内会话；
 - Demo 3：MySQL 会话消息持久化与用户隔离；
 - Demo 4：LangGraph + MySQL checkpoint 与会话摘要压缩。
 
