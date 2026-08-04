@@ -198,8 +198,11 @@
 
       function render(data) {
         const metrics = data.metrics;
+        // 左栏是回答完成后的 checkpoint；右栏排除了刚生成的回答，表示本轮模型输入的会话消息部分。
         renderMessages("rawMessages", data.messages || [], "暂无 checkpoint 消息");
         renderMessages("modelContext", data.model_context || [], "暂无上下文");
+
+        // 压缩前和压缩后使用后端同一个近似 token 计数器，便于直接比较缩减比例。
         byId("rawTokens").textContent = metrics.before_tokens;
         byId("contextTokens").textContent = metrics.context_tokens;
         byId("reduction").textContent = `${metrics.reduction_percent}%`;
@@ -234,6 +237,7 @@
             const message = byId("message").value.trim();
             if (!message) return;
             data = await post("/api/chat", sessionBody({ message }));
+            // compressed 由后端比较摘要消息 ID 得出，不靠消息数量变化猜测。
             byId("event").textContent = data.compressed
               ? "已触发 SummarizationMiddleware：旧消息已由摘要替换。"
               : "未达到触发线，本轮模型接收当前工作上下文。";

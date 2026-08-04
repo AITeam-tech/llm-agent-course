@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parent
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # 在应用启动时创建一次模型和 PostgreSQL checkpointer，所有请求复用同一会话服务。
     postgres = load_postgres_settings()
     qwen = QwenClient()
     with open_postgres_context_compression_chat(
@@ -39,6 +40,7 @@ class ChatRequest(SessionRequest):
 
 
 def _validated_session(request: SessionRequest) -> tuple[str, str]:
+    # user_id 和 session_id 共同决定 checkpoint 的 thread_id，空值会破坏会话隔离。
     user_id = request.user_id.strip()
     session_id = request.session_id.strip()
     if not user_id or not session_id:
@@ -59,6 +61,7 @@ async def health():
 @app.post("/api/reset")
 def reset(payload: SessionRequest, request: Request):
     user_id, session_id = _validated_session(payload)
+    # lifespan 中创建的服务放在 app.state，路由不重复初始化数据库连接。
     conversation: ContextCompressionChat = request.app.state.conversation
     return conversation.reset(user_id=user_id, session_id=session_id)
 
@@ -69,6 +72,7 @@ def chat(payload: ChatRequest, request: Request):
     message = payload.message.strip()
     if not message:
         raise HTTPException(status_code=400, detail="message is required")
+    # flow 层负责恢复 checkpoint、运行摘要中间件、调用模型并保存新状态。
     conversation: ContextCompressionChat = request.app.state.conversation
     return conversation.chat(
         user_id=user_id,
