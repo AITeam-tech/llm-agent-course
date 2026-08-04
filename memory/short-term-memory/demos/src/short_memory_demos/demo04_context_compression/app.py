@@ -1,18 +1,31 @@
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
+from ..config import load_postgres_settings
 from ..llm import QwenClient
-from .flow import ContextCompressionChat
+from .flow import ContextCompressionChat, open_postgres_context_compression_chat
 
 
 ROOT = Path(__file__).resolve().parent
-app = FastAPI(title="Demo 04 | 对话很长也不用全部发送")
-conversation = ContextCompressionChat(QwenClient())
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    postgres = load_postgres_settings()
+    with open_postgres_context_compression_chat(
+        QwenClient(), postgres.connection_string
+    ) as conversation:
+        app.state.conversation = conversation
+        yield
+
+
+app = FastAPI(title="Demo 04 | 对话很长也不用全部发送", lifespan=lifespan)
 
 
 class SessionRequest(BaseModel):
@@ -39,27 +52,30 @@ async def index():
 
 @app.get("/api/health")
 async def health():
-    return {"ok": True, "demo": "demo04"}
+    return {"ok": True, "demo": "demo04", "storage": "postgresql"}
 
 
 @app.post("/api/seed")
-async def seed(request: SessionRequest):
-    user_id, session_id = _validated_session(request)
+def seed(payload: SessionRequest, request: Request):
+    user_id, session_id = _validated_session(payload)
+    conversation: ContextCompressionChat = request.app.state.conversation
     return conversation.seed(user_id=user_id, session_id=session_id)
 
 
 @app.post("/api/reset")
-async def reset(request: SessionRequest):
-    user_id, session_id = _validated_session(request)
+def reset(payload: SessionRequest, request: Request):
+    user_id, session_id = _validated_session(payload)
+    conversation: ContextCompressionChat = request.app.state.conversation
     return conversation.reset(user_id=user_id, session_id=session_id)
 
 
 @app.post("/api/chat")
-async def chat(request: ChatRequest):
-    user_id, session_id = _validated_session(request)
-    message = request.message.strip()
+def chat(payload: ChatRequest, request: Request):
+    user_id, session_id = _validated_session(payload)
+    message = payload.message.strip()
     if not message:
         raise HTTPException(status_code=400, detail="message is required")
+    conversation: ContextCompressionChat = request.app.state.conversation
     return conversation.chat(
         user_id=user_id,
         session_id=session_id,

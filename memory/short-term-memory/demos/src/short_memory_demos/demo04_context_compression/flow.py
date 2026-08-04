@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from typing import Annotated, Any, TypedDict
+from contextlib import contextmanager
+from threading import Lock
+from typing import Annotated, Any, Iterator, TypedDict
 
 import tiktoken
 from langchain_core.messages import (
@@ -11,7 +13,8 @@ from langchain_core.messages import (
     SystemMessage,
 )
 from langchain_core.runnables import RunnableConfig
-from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.message import add_messages
 
@@ -44,6 +47,7 @@ class CompressionState(TypedDict, total=False):
     # raw_messages 不参与压缩，用来展示原始会话与模型输入的边界。
     raw_messages: Annotated[list[BaseMessage], add_messages]
     summary: str
+    pending_message: Message
 
 
 def _as_message_dict(message: BaseMessage) -> Message:
@@ -72,19 +76,48 @@ def estimate_tokens(messages: list[Message]) -> int:
 
 
 class ContextCompressionChat:
-    """用滚动摘要压缩模型上下文，同时保留完整原始消息。"""
+    """在持久化 checkpoint 上滚动压缩模型上下文。"""
 
-    def __init__(self, llm: QwenClient) -> None:
+    def __init__(
+        self,
+        llm: QwenClient,
+        checkpointer: BaseCheckpointSaver[str],
+    ) -> None:
         self.llm = llm
-        self.checkpointer = InMemorySaver()
+        self.checkpointer = checkpointer
         builder = StateGraph(CompressionState)
+
+        def sync_raw_messages(state: CompressionState) -> dict[str, Any]:
+            pending_message = state.get("pending_message")
+            if not pending_message:
+                return {}
+
+            raw_messages = list(state.get("raw_messages", []))
+            working_messages = list(state.get("messages", []))
+            if (
+                not raw_messages
+                and not state.get("summary")
+                and len(working_messages) > 1
+            ):
+                # Demo 03 的旧 checkpoint 只有 messages。首次用相同 thread_id
+                # 进入 Demo 04 时，把已恢复的完整会话升级为原始记录通道。
+                return {"raw_messages": working_messages}
+
+            return {"raw_messages": [_to_base_message(pending_message)]}
 
         def compress_context(state: CompressionState) -> dict[str, Any]:
             messages = list(state.get("messages", []))
-            current_tokens = estimate_tokens(
-                [_as_message_dict(item) for item in messages]
-            )
-            if current_tokens <= TRIGGER_TOKENS:
+            model_context: list[Message] = []
+            if state.get("summary"):
+                model_context.append(
+                    {"role": "summary", "content": state["summary"]}
+                )
+            model_context.extend(_as_message_dict(item) for item in messages)
+
+            # 触发线按模型真正会收到的“已有摘要 + 最近消息 + 当前消息”计算。
+            if estimate_tokens(model_context) <= TRIGGER_TOKENS:
+                return {}
+            if len(messages) <= KEEP_MESSAGES:
                 return {}
 
             old_messages = messages[:-KEEP_MESSAGES]
@@ -123,16 +156,20 @@ class ContextCompressionChat:
         def route_action(_state: CompressionState, config: RunnableConfig) -> str:
             return str(config.get("configurable", {}).get("action", "chat"))
 
+        builder.add_node("sync_raw_messages", sync_raw_messages)
         builder.add_node("compress_context", compress_context)
         builder.add_node("call_model", call_model)
         builder.add_conditional_edges(
             START,
             route_action,
-            {"chat": "compress_context", "seed": END},
+            {"chat": "sync_raw_messages", "seed": END},
         )
+        builder.add_edge("sync_raw_messages", "compress_context")
         builder.add_edge("compress_context", "call_model")
         builder.add_edge("call_model", END)
         self.graph = builder.compile(checkpointer=self.checkpointer)
+        # 与 Demo 03 一致，单个教学进程串行调用共享的数据库连接。
+        self._invoke_lock = Lock()
 
     @staticmethod
     def _thread_id(user_id: str, session_id: str) -> str:
@@ -140,20 +177,24 @@ class ContextCompressionChat:
 
     def seed(self, *, user_id: str, session_id: str) -> dict[str, Any]:
         thread_id = self._thread_id(user_id, session_id)
-        self.checkpointer.delete_thread(thread_id)
-        messages = [_to_base_message(item) for item in SEEDED_TRANSCRIPT]
-        result = self.graph.invoke(
-            {
-                "messages": messages,
-                "raw_messages": [_to_base_message(item) for item in SEEDED_TRANSCRIPT],
-                "summary": "",
-            },
-            config={"configurable": {"thread_id": thread_id, "action": "seed"}},
-        )
+        with self._invoke_lock:
+            self.checkpointer.delete_thread(thread_id)
+            messages = [_to_base_message(item) for item in SEEDED_TRANSCRIPT]
+            result = self.graph.invoke(
+                {
+                    "messages": messages,
+                    "raw_messages": [
+                        _to_base_message(item) for item in SEEDED_TRANSCRIPT
+                    ],
+                    "summary": "",
+                },
+                config={"configurable": {"thread_id": thread_id, "action": "seed"}},
+            )
         return self._view(result)
 
     def reset(self, *, user_id: str, session_id: str) -> dict[str, Any]:
-        self.checkpointer.delete_thread(self._thread_id(user_id, session_id))
+        with self._invoke_lock:
+            self.checkpointer.delete_thread(self._thread_id(user_id, session_id))
         return self._view({})
 
     def chat(
@@ -165,14 +206,15 @@ class ContextCompressionChat:
     ) -> dict[str, Any]:
         thread_id = self._thread_id(user_id, session_id)
         config = {"configurable": {"thread_id": thread_id, "action": "chat"}}
-        before = self.graph.get_state(config).values
-        result = self.graph.invoke(
-            {
-                "messages": [HumanMessage(content=message)],
-                "raw_messages": [HumanMessage(content=message)],
-            },
-            config=config,
-        )
+        with self._invoke_lock:
+            before = self.graph.get_state(config).values
+            result = self.graph.invoke(
+                {
+                    "messages": [HumanMessage(content=message)],
+                    "pending_message": {"role": "user", "content": message},
+                },
+                config=config,
+            )
         view = self._view(result, exclude_last_model_message=True)
         view["answer"] = str(result["raw_messages"][-1].content)
         view["compressed"] = result.get("summary", "") != before.get("summary", "")
@@ -218,3 +260,14 @@ class ContextCompressionChat:
                 "keep_messages": KEEP_MESSAGES,
             },
         }
+
+
+@contextmanager
+def open_postgres_context_compression_chat(
+    llm: QwenClient,
+    connection_string: str,
+) -> Iterator[ContextCompressionChat]:
+    # 沿用 Demo 03 的 PostgreSQL checkpoint；相同 thread_id 可以直接恢复历史。
+    with PostgresSaver.from_conn_string(connection_string) as checkpointer:
+        checkpointer.setup()
+        yield ContextCompressionChat(llm, checkpointer)

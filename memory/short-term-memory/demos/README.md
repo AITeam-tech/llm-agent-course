@@ -5,14 +5,14 @@
 1. [Demo 01｜没有记忆的客服](src/short_memory_demos/demo01_stateless_chat/server.py)：每次只向模型发送当前消息。
 2. [Demo 02｜能接上话的客服](src/short_memory_demos/demo02_in_memory_checkpoint/server.py)：用 `MessagesState` 追加消息，用 `InMemorySaver` 按 `thread_id` 恢复会话。
 3. [Demo 03｜重启后还能接上话的客服](src/short_memory_demos/demo03_postgres_checkpoint/server.py)：用 PostgreSQL `PostgresSaver` 保存 checkpoint，服务重启后仍能恢复同一 thread。
-4. [Demo 04｜对话很长也不用全部发送](src/short_memory_demos/demo04_context_compression/server.py)：完整保留原始消息，用滚动摘要和最近窗口压缩本轮模型输入。
+4. [Demo 04｜对话很长也不用全部发送](src/short_memory_demos/demo04_context_compression/server.py)：接着 Demo 03 的 PostgreSQL checkpoint，完整保留原始消息，用滚动摘要和最近窗口压缩本轮模型输入。
 
 ## 环境
 
 - Python 3.11+
 - `uv`
 - 调用 Qwen 时需在 `.env` 中配置 `DASHSCOPE_API_KEY`，真实 Key 不得提交
-- Demo 03 连接 `llm-agent-course.rwlb.rds.aliyuncs.com:5432`，需在 `.env` 中填写 `POSTGRES_DB`、`POSTGRES_USER` 和 `POSTGRES_PASSWORD`
+- Demo 03 和 Demo 04 连接 `llm-agent-course.rwlb.rds.aliyuncs.com:5432`，需在 `.env` 中填写 `POSTGRES_DB`、`POSTGRES_USER` 和 `POSTGRES_PASSWORD`
 
 真实 Key、数据库账号和密码不得提交。缺少所需配置时应用会直接启动失败，不提供本地回退模型或内存数据库。
 
@@ -57,7 +57,9 @@ Demo 03 只使用 `PostgresSaver` 自动维护的 `checkpoint_migrations`、`che
 uv run python -m short_memory_demos.demo04_context_compression.server
 ```
 
-打开 <http://127.0.0.1:8004>。先载入构造的长对话，再追问“我刚才提供的订单号是什么？”。当工作上下文超过约 120 token 时，应用会调用 Qwen 把较早消息合并进滚动摘要，并保留最近 2 条原文。页面左侧继续显示完整记录，右侧只显示本轮实际发给回答模型的“摘要 + 最近窗口”，同时对比消息数和估算 token。估算值只用于观察压缩幅度，不等同于 Qwen 的计费 token。
+Demo 04 使用与 Demo 03 相同的 PostgreSQL checkpoint schema 和 `thread_id` 规则。可以先在 Demo 03 使用某个用户 ID、Session ID 完成几轮对话，再用相同 ID 打开 Demo 04 继续追问；Demo 04 会恢复已有消息，并在模型上下文超过约 120 token 时调用 Qwen 更新滚动摘要，同时保留最近 2 条原文。触发计算包含已有摘要和当前消息。
+
+页面左侧显示 PostgreSQL checkpoint 中的完整原始记录，右侧显示本轮实际发给回答模型的“摘要 + 最近窗口”。“载入长对话”会清空当前 thread 并写入一组教学构造消息，便于立即观察压缩。页面中的 token 是近似值，不等同于 Qwen 的计费 token。
 
 ## 验证
 
