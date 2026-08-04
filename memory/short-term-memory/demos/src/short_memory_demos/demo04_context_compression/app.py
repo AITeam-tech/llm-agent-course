@@ -18,8 +18,9 @@ ROOT = Path(__file__).resolve().parent
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     postgres = load_postgres_settings()
+    qwen = QwenClient()
     with open_postgres_context_compression_chat(
-        QwenClient(), postgres.connection_string
+        qwen.chat_model, postgres.connection_string
     ) as conversation:
         app.state.conversation = conversation
         yield

@@ -106,14 +106,14 @@
       </section>
 
       <div class="policy">
-        <span id="policy">超过约 120 token 时压缩，保留最近 2 条原文</span>
+        <span id="policy">超过约 120 token 或 6 条消息时压缩，保留最近 2 条原文</span>
         <span class="policy-line"></span>
         <span>token 为近似值</span>
       </div>
 
       <section class="metrics" aria-label="上下文压缩指标">
         <div class="metric">
-          <div class="metric-label">完整输入</div>
+          <div class="metric-label">压缩前上下文</div>
           <div id="rawTokens" class="metric-value">0</div>
           <div id="rawDetail" class="metric-detail">0 条消息 · 估算 token</div>
         </div>
@@ -132,17 +132,17 @@
       <section class="workspace">
         <div class="panel">
           <div class="panel-header">
-            <h2 class="panel-title">PostgreSQL 完整记录</h2>
+            <h2 class="panel-title">当前 Checkpoint 消息</h2>
             <span id="rawBadge" class="panel-badge">0 条</span>
           </div>
-          <div id="rawMessages" class="messages"><div class="empty">暂无记录</div></div>
+          <div id="rawMessages" class="messages"><div class="empty">暂无 checkpoint 消息</div></div>
         </div>
         <div class="panel">
           <div class="panel-header">
             <h2 class="panel-title">本轮模型输入</h2>
             <span id="contextBadge" class="panel-badge">0 条</span>
           </div>
-          <div id="modelContext" class="messages"><div class="empty">暂无上下文</div></div>
+          <div id="modelContext" class="messages"><div class="empty">暂无模型输入</div></div>
         </div>
       </section>
 
@@ -200,17 +200,17 @@
 
       function render(data) {
         const metrics = data.metrics;
-        renderMessages("rawMessages", data.raw_messages || [], "暂无记录");
+        renderMessages("rawMessages", data.messages || [], "暂无 checkpoint 消息");
         renderMessages("modelContext", data.model_context || [], "暂无上下文");
-        byId("rawTokens").textContent = metrics.raw_tokens;
+        byId("rawTokens").textContent = metrics.before_tokens;
         byId("contextTokens").textContent = metrics.context_tokens;
         byId("reduction").textContent = `${metrics.reduction_percent}%`;
         byId("reductionFill").style.width = `${metrics.reduction_percent}%`;
-        byId("rawDetail").textContent = `${metrics.raw_messages} 条消息 · 估算 token`;
+        byId("rawDetail").textContent = `${metrics.before_messages} 条消息 · 压缩前估算 token`;
         byId("contextDetail").textContent = `${metrics.context_messages} 条消息 · 估算 token`;
-        byId("rawBadge").textContent = `${(data.raw_messages || []).length} 条`;
+        byId("rawBadge").textContent = `${(data.messages || []).length} 条`;
         byId("contextBadge").textContent = `${(data.model_context || []).length} 条`;
-        byId("policy").textContent = `超过约 ${data.policy.trigger_tokens} token 时压缩，保留最近 ${data.policy.keep_messages} 条原文`;
+        byId("policy").textContent = `超过约 ${data.policy.trigger_tokens} token 或 ${data.policy.trigger_messages} 条消息时压缩，保留最近 ${data.policy.keep_messages} 条原文`;
       }
 
       async function post(path, body) {
@@ -231,7 +231,7 @@
           let data;
           if (action === "seed") {
             data = await post("/api/seed", sessionBody());
-            byId("event").textContent = `已载入 ${data.raw_messages.length} 条构造消息，下一条消息会触发压缩。`;
+            byId("event").textContent = `已载入 ${data.messages.length} 条构造消息，下一条消息会触发压缩。`;
           } else if (action === "reset") {
             data = await post("/api/reset", sessionBody());
             byId("event").textContent = "当前 thread 已清空。";
@@ -240,7 +240,7 @@
             if (!message) return;
             data = await post("/api/chat", sessionBody({ message }));
             byId("event").textContent = data.compressed
-              ? "已更新滚动摘要：完整记录未删除，本轮模型只接收摘要和最近原文。"
+              ? "已触发 SummarizationMiddleware：旧消息已由摘要替换。"
               : "未达到触发线，本轮模型接收当前工作上下文。";
             byId("event").className = data.compressed ? "event active" : "event";
           }

@@ -2,28 +2,31 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from threading import Lock
-from typing import Annotated, Any, Iterator, TypedDict
+from typing import Any, Iterator
 
-import tiktoken
-from langchain_core.messages import (
-    AIMessage,
-    BaseMessage,
-    HumanMessage,
-    RemoveMessage,
-    SystemMessage,
-)
+from langchain.agents import create_agent
+from langchain.agents.middleware import SummarizationMiddleware
+from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.postgres import PostgresSaver
-from langgraph.graph import END, START, StateGraph
-from langgraph.graph.message import add_messages
 
 from ..core import Message
-from ..llm import QwenClient
+from ..llm import SYSTEM_PROMPT
 
 
 TRIGGER_TOKENS = 120
+TRIGGER_MESSAGES = 6
 KEEP_MESSAGES = 2
+
+SUMMARY_PROMPT = """请压缩下面这段电商客服对话，保留用户诉求、订单号、明确约束、客服承诺和未完成问题，不要补充原文没有的事实。
+摘要控制在 80 个汉字以内，直接输出一段摘要，不要分点。
+
+对话：
+{messages}
+
+请输出更新后的会话摘要。"""
 
 SEEDED_TRANSCRIPT: list[Message] = [
     {"role": "user", "content": "为什么我的订单还不发货？"},
@@ -41,161 +44,71 @@ SEEDED_TRANSCRIPT: list[Message] = [
 ]
 
 
-class CompressionState(TypedDict, total=False):
-    # messages 是会送给模型的工作上下文；压缩后只保留最近原文。
-    messages: Annotated[list[BaseMessage], add_messages]
-    # raw_messages 不参与压缩，用来展示原始会话与模型输入的边界。
-    raw_messages: Annotated[list[BaseMessage], add_messages]
-    summary: str
-    pending_message: Message
-
-
 def _as_message_dict(message: BaseMessage) -> Message:
     role = {
         "human": "user",
         "ai": "assistant",
         "system": "system",
     }.get(message.type, "system")
+    if message.additional_kwargs.get("lc_source") == "summarization":
+        role = "summary"
     return {"role": role, "content": str(message.content)}
 
 
 def _to_base_message(message: Message) -> BaseMessage:
     if message["role"] == "user":
         return HumanMessage(content=message["content"])
-    if message["role"] == "assistant":
-        return AIMessage(content=message["content"])
-    return SystemMessage(content=message["content"])
-
-
-_ENCODING = tiktoken.get_encoding("o200k_base")
-
-
-def estimate_tokens(messages: list[Message]) -> int:
-    """估算消息 token；额外常量近似角色和消息边界开销。"""
-    return sum(len(_ENCODING.encode(item["content"])) + 4 for item in messages)
+    return AIMessage(content=message["content"])
 
 
 class ContextCompressionChat:
-    """在持久化 checkpoint 上滚动压缩模型上下文。"""
+    """用官方 SummarizationMiddleware 压缩持久化 Agent state。"""
 
     def __init__(
         self,
-        llm: QwenClient,
+        model: BaseChatModel,
         checkpointer: BaseCheckpointSaver[str],
     ) -> None:
-        self.llm = llm
-        self.checkpointer = checkpointer
-        builder = StateGraph(CompressionState)
-
-        def sync_raw_messages(state: CompressionState) -> dict[str, Any]:
-            pending_message = state.get("pending_message")
-            if not pending_message:
-                return {}
-
-            raw_messages = list(state.get("raw_messages", []))
-            working_messages = list(state.get("messages", []))
-            if (
-                not raw_messages
-                and not state.get("summary")
-                and len(working_messages) > 1
-            ):
-                # Demo 03 的旧 checkpoint 只有 messages。首次用相同 thread_id
-                # 进入 Demo 04 时，把已恢复的完整会话升级为原始记录通道。
-                return {"raw_messages": working_messages}
-
-            return {"raw_messages": [_to_base_message(pending_message)]}
-
-        def compress_context(state: CompressionState) -> dict[str, Any]:
-            messages = list(state.get("messages", []))
-            model_context: list[Message] = []
-            if state.get("summary"):
-                model_context.append(
-                    {"role": "summary", "content": state["summary"]}
-                )
-            model_context.extend(_as_message_dict(item) for item in messages)
-
-            # 触发线按模型真正会收到的“已有摘要 + 最近消息 + 当前消息”计算。
-            if estimate_tokens(model_context) <= TRIGGER_TOKENS:
-                return {}
-            if len(messages) <= KEEP_MESSAGES:
-                return {}
-
-            old_messages = messages[:-KEEP_MESSAGES]
-            new_summary = self.llm.summarize(
-                [_as_message_dict(item) for item in old_messages],
-                state.get("summary"),
-            )
-
-            # RemoveMessage 只裁掉工作上下文。raw_messages 仍保留原文，
-            # 因而压缩 prompt 不会伪装成删除审计记录。
-            return {
-                "summary": new_summary,
-                "messages": [RemoveMessage(id=item.id) for item in old_messages],
-            }
-
-        def call_model(state: CompressionState) -> dict[str, list[AIMessage]]:
-            model_context: list[Message] = []
-            if state.get("summary"):
-                model_context.append(
-                    {
-                        "role": "system",
-                        "content": f"较早对话摘要：{state['summary']}",
-                    }
-                )
-            model_context.extend(
-                _as_message_dict(item) for item in state.get("messages", [])
-            )
-            answer = self.llm.reply(model_context)
-
-            # 两个通道分别追加回复：工作上下文可在未来被压缩，原始记录不裁剪。
-            return {
-                "messages": [AIMessage(content=answer)],
-                "raw_messages": [AIMessage(content=answer)],
-            }
-
-        def route_action(_state: CompressionState, config: RunnableConfig) -> str:
-            return str(config.get("configurable", {}).get("action", "chat"))
-
-        builder.add_node("sync_raw_messages", sync_raw_messages)
-        builder.add_node("compress_context", compress_context)
-        builder.add_node("call_model", call_model)
-        builder.add_conditional_edges(
-            START,
-            route_action,
-            {"chat": "sync_raw_messages", "seed": END},
+        self.middleware = SummarizationMiddleware(
+            model=model,
+            trigger=[
+                ("tokens", TRIGGER_TOKENS),
+                ("messages", TRIGGER_MESSAGES),
+            ],
+            keep=("messages", KEEP_MESSAGES),
+            summary_prompt=SUMMARY_PROMPT,
         )
-        builder.add_edge("sync_raw_messages", "compress_context")
-        builder.add_edge("compress_context", "call_model")
-        builder.add_edge("call_model", END)
-        self.graph = builder.compile(checkpointer=self.checkpointer)
-        # 与 Demo 03 一致，单个教学进程串行调用共享的数据库连接。
+        self.agent = create_agent(
+            model=model,
+            tools=[],
+            system_prompt=SYSTEM_PROMPT,
+            # 中间件会清空旧 messages，再写回“摘要 + 最近消息”。
+            middleware=[self.middleware],
+            checkpointer=checkpointer,
+        )
+        self.checkpointer = checkpointer
         self._invoke_lock = Lock()
 
     @staticmethod
-    def _thread_id(user_id: str, session_id: str) -> str:
-        return f"{user_id}:{session_id}"
+    def _thread_config(user_id: str, session_id: str) -> RunnableConfig:
+        return {"configurable": {"thread_id": f"{user_id}:{session_id}"}}
 
     def seed(self, *, user_id: str, session_id: str) -> dict[str, Any]:
-        thread_id = self._thread_id(user_id, session_id)
+        config = self._thread_config(user_id, session_id)
         with self._invoke_lock:
-            self.checkpointer.delete_thread(thread_id)
-            messages = [_to_base_message(item) for item in SEEDED_TRANSCRIPT]
-            result = self.graph.invoke(
-                {
-                    "messages": messages,
-                    "raw_messages": [
-                        _to_base_message(item) for item in SEEDED_TRANSCRIPT
-                    ],
-                    "summary": "",
-                },
-                config={"configurable": {"thread_id": thread_id, "action": "seed"}},
+            self.checkpointer.delete_thread(config["configurable"]["thread_id"])
+            self.agent.update_state(
+                config,
+                {"messages": [_to_base_message(item) for item in SEEDED_TRANSCRIPT]},
             )
-        return self._view(result)
+            state = self.agent.get_state(config).values
+        return self._view(state, before_messages=list(state.get("messages", [])))
 
     def reset(self, *, user_id: str, session_id: str) -> dict[str, Any]:
+        config = self._thread_config(user_id, session_id)
         with self._invoke_lock:
-            self.checkpointer.delete_thread(self._thread_id(user_id, session_id))
-        return self._view({})
+            self.checkpointer.delete_thread(config["configurable"]["thread_id"])
+        return self._view({}, before_messages=[])
 
     def chat(
         self,
@@ -204,70 +117,88 @@ class ContextCompressionChat:
         session_id: str,
         message: str,
     ) -> dict[str, Any]:
-        thread_id = self._thread_id(user_id, session_id)
-        config = {"configurable": {"thread_id": thread_id, "action": "chat"}}
+        config = self._thread_config(user_id, session_id)
         with self._invoke_lock:
-            before = self.graph.get_state(config).values
-            result = self.graph.invoke(
-                {
-                    "messages": [HumanMessage(content=message)],
-                    "pending_message": {"role": "user", "content": message},
-                },
+            before = self.agent.get_state(config).values
+            before_messages = list(before.get("messages", []))
+            result = self.agent.invoke(
+                {"messages": [{"role": "user", "content": message}]},
                 config=config,
             )
-        view = self._view(result, exclude_last_model_message=True)
-        view["answer"] = str(result["raw_messages"][-1].content)
-        view["compressed"] = result.get("summary", "") != before.get("summary", "")
+
+        view = self._view(
+            result,
+            before_messages=before_messages,
+            current_message=message,
+            exclude_last_response=True,
+        )
+        view["answer"] = str(result["messages"][-1].content)
+        view["compressed"] = self._summary_id(
+            result["messages"]
+        ) != self._summary_id(before_messages)
         return view
 
     def _view(
         self,
-        state: CompressionState,
+        state: dict[str, Any],
         *,
-        exclude_last_model_message: bool = False,
+        before_messages: list[BaseMessage],
+        current_message: str | None = None,
+        exclude_last_response: bool = False,
     ) -> dict[str, Any]:
-        raw_messages = list(state.get("raw_messages", []))
-        recent_messages = list(state.get("messages", []))
-        if exclude_last_model_message:
-            recent_messages = recent_messages[:-1]
-
-        raw = [_as_message_dict(item) for item in raw_messages]
-        model_context: list[Message] = []
-        summary = state.get("summary", "")
-        if summary:
-            model_context.append(
-                {"role": "summary", "content": summary}
-            )
-        model_context.extend(_as_message_dict(item) for item in recent_messages)
-        raw_input = raw[:-1] if exclude_last_model_message else raw
-        raw_tokens = estimate_tokens(raw_input)
-        context_tokens = estimate_tokens(model_context)
-        reduction = 0 if not raw_tokens else round((1 - context_tokens / raw_tokens) * 100)
-
+        messages = list(state.get("messages", []))
+        model_context = messages[:-1] if exclude_last_response else messages
+        before_input = list(before_messages)
+        if current_message is not None:
+            before_input.append(HumanMessage(content=current_message))
+        before_tokens = self._estimate(before_input)
+        context_tokens = self._estimate(model_context)
+        reduction = (
+            0
+            if not before_tokens
+            else round((1 - context_tokens / before_tokens) * 100)
+        )
         return {
-            "raw_messages": raw,
-            "model_context": model_context,
-            "summary": summary,
+            "messages": [_as_message_dict(item) for item in messages],
+            "model_context": [_as_message_dict(item) for item in model_context],
+            "summary": self._summary(messages),
             "metrics": {
-                "raw_messages": len(raw_input),
+                "before_messages": len(before_input),
                 "context_messages": len(model_context),
-                "raw_tokens": raw_tokens,
+                "before_tokens": before_tokens,
                 "context_tokens": context_tokens,
                 "reduction_percent": max(0, reduction),
             },
             "policy": {
                 "trigger_tokens": TRIGGER_TOKENS,
+                "trigger_messages": TRIGGER_MESSAGES,
                 "keep_messages": KEEP_MESSAGES,
             },
         }
 
+    @staticmethod
+    def _summary(messages: list[BaseMessage]) -> str:
+        for message in messages:
+            if message.additional_kwargs.get("lc_source") == "summarization":
+                return str(message.content)
+        return ""
+
+    @staticmethod
+    def _summary_id(messages: list[BaseMessage]) -> str | None:
+        for message in messages:
+            if message.additional_kwargs.get("lc_source") == "summarization":
+                return message.id
+        return None
+
+    def _estimate(self, messages: list[BaseMessage]) -> int:
+        return self.middleware.token_counter(messages)
+
 
 @contextmanager
 def open_postgres_context_compression_chat(
-    llm: QwenClient,
+    model: BaseChatModel,
     connection_string: str,
 ) -> Iterator[ContextCompressionChat]:
-    # 沿用 Demo 03 的 PostgreSQL checkpoint；相同 thread_id 可以直接恢复历史。
     with PostgresSaver.from_conn_string(connection_string) as checkpointer:
         checkpointer.setup()
-        yield ContextCompressionChat(llm, checkpointer)
+        yield ContextCompressionChat(model, checkpointer)

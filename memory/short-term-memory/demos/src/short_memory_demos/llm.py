@@ -34,25 +34,10 @@ class QwenClient:
         )
         return self._text_content(result.content) or "我暂时无法生成回复。"
 
-    def summarize(self, messages: list[Message], previous_summary: str | None) -> str:
-        summary_prompt: list[Message] = [
-            {
-                "role": "system",
-                "content": (
-                    "请压缩这段客服会话。保留用户诉求、已经明确的信息、"
-                    "客服承诺和未完成问题；不要补充原文没有的事实。"
-                    "摘要控制在 80 个汉字以内，直接输出一段摘要，不要分点。"
-                ),
-            }
-        ]
-        if previous_summary:
-            summary_prompt.append(
-                {"role": "system", "content": f"已有摘要：{previous_summary}"}
-            )
-        summary_prompt.extend(messages)
-        summary_prompt.append({"role": "user", "content": "请输出更新后的会话摘要。"})
-        result = self._client.invoke(convert_to_messages(summary_prompt))
-        return self._text_content(result.content) or previous_summary or ""
+    @property
+    def chat_model(self) -> ChatOpenAI:
+        """暴露已配置的 LangChain 模型，供 Agent 中间件复用。"""
+        return self._client
 
     @staticmethod
     def _text_content(content: object) -> str:

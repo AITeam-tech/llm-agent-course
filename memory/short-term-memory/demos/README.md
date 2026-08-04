@@ -5,7 +5,7 @@
 1. [Demo 01｜没有记忆的客服](src/short_memory_demos/demo01_stateless_chat/server.py)：每次只向模型发送当前消息。
 2. [Demo 02｜能接上话的客服](src/short_memory_demos/demo02_in_memory_checkpoint/server.py)：用 `MessagesState` 追加消息，用 `InMemorySaver` 按 `thread_id` 恢复会话。
 3. [Demo 03｜重启后还能接上话的客服](src/short_memory_demos/demo03_postgres_checkpoint/server.py)：用 PostgreSQL `PostgresSaver` 保存 checkpoint，服务重启后仍能恢复同一 thread。
-4. [Demo 04｜对话很长也不用全部发送](src/short_memory_demos/demo04_context_compression/server.py)：接着 Demo 03 的 PostgreSQL checkpoint，完整保留原始消息，用滚动摘要和最近窗口压缩本轮模型输入。
+4. [Demo 04｜对话很长也不用全部发送](src/short_memory_demos/demo04_context_compression/server.py)：接着 Demo 03 的 PostgreSQL checkpoint，使用 `SummarizationMiddleware` 以摘要替换旧消息并保留最近窗口。
 
 ## 环境
 
@@ -57,9 +57,9 @@ Demo 03 只使用 `PostgresSaver` 自动维护的 `checkpoint_migrations`、`che
 uv run python -m short_memory_demos.demo04_context_compression.server
 ```
 
-Demo 04 使用与 Demo 03 相同的 PostgreSQL checkpoint schema 和 `thread_id` 规则。可以先在 Demo 03 使用某个用户 ID、Session ID 完成几轮对话，再用相同 ID 打开 Demo 04 继续追问；Demo 04 会恢复已有消息，并在模型上下文超过约 120 token 时调用 Qwen 更新滚动摘要，同时保留最近 2 条原文。触发计算包含已有摘要和当前消息。
+Demo 04 使用与 Demo 03 相同的 PostgreSQL checkpoint schema 和 `thread_id` 规则。可以先在 Demo 03 使用某个用户 ID、Session ID 完成几轮对话，再用相同 ID 打开 Demo 04 继续追问；Demo 04 会恢复已有消息，并在模型上下文超过约 120 token 或 6 条消息时由 LangChain `SummarizationMiddleware` 调用 Qwen 生成摘要，同时保留最近 2 条原文。
 
-页面左侧显示 PostgreSQL checkpoint 中的完整原始记录，右侧显示本轮实际发给回答模型的“摘要 + 最近窗口”。“载入长对话”会清空当前 thread 并写入一组教学构造消息，便于立即观察压缩。页面中的 token 是近似值，不等同于 Qwen 的计费 token。
+摘要触发后，中间件会用摘要消息覆盖 checkpoint 当前 state 中的旧消息。页面左侧显示压缩后的 checkpoint 消息，右侧显示本轮模型使用的“摘要 + 最近窗口”。“载入长对话”会清空当前 thread 并写入一组教学构造消息，便于立即观察压缩。页面中的 token 是近似值，不等同于 Qwen 的计费 token。
 
 ## 验证
 
