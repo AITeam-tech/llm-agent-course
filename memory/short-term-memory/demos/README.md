@@ -1,9 +1,9 @@
 # Agent 短期记忆 Demos
 
-每个 Demo 都有独立的后端入口、页面、端口和说明文档，可以单独启动和阅读：
+每个 Demo 都有独立的 `server.py`、后端入口、页面和固定端口，可以单独启动：
 
-1. [Demo 01｜没有记忆的客服](demo01-stateless-chat/README.md)：每次只向模型发送当前消息。
-2. [Demo 02｜能接上话的客服](demo02-in-memory-checkpoint/README.md)：用 `MessagesState` 追加消息，用 `InMemorySaver` 按 `thread_id` 恢复会话。
+1. [Demo 01｜没有记忆的客服](demo01-stateless-chat/server.py)：每次只向模型发送当前消息。
+2. [Demo 02｜能接上话的客服](demo02-in-memory-checkpoint/server.py)：用 `MessagesState` 追加消息，用 `InMemorySaver` 按 `thread_id` 恢复会话。
 
 ## 环境
 
@@ -20,11 +20,25 @@ uv sync
 cp .env.example .env
 ```
 
-然后按各 Demo README 中的命令单独启动。
+在第一个终端启动 Demo 01：
+
+```bash
+uv run python demo01-stateless-chat/server.py
+```
+
+打开 <http://127.0.0.1:8001>。先发送“为什么我的订单还不发货？”，再发送“20260001”。右侧“本次模型上下文”在第二轮只会出现订单号。
+
+在第二个终端启动 Demo 02：
+
+```bash
+uv run python demo02-in-memory-checkpoint/server.py
+```
+
+打开 <http://127.0.0.1:8002>。保持用户 ID 和 Session ID 不变，依次发送上述两条消息，右侧会出现恢复后的完整消息。更换任意一个 ID 可验证会话隔离，重启进程可验证内存状态会丢失。
 
 ## 验证
 
 ```bash
 uv run pytest
-uv run python -m compileall src tests
+uv run python -m compileall src tests demo01-stateless-chat demo02-in-memory-checkpoint
 ```
