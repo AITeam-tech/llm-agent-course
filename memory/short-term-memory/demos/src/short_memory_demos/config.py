@@ -43,11 +43,13 @@ def load_settings() -> Settings:
 
 
 def load_postgres_settings() -> PostgresSettings:
+    database = os.getenv("POSTGRES_DB")
     user = os.getenv("POSTGRES_USER")
     password = os.getenv("POSTGRES_PASSWORD")
     missing = [
         name
         for name, value in (
+            ("POSTGRES_DB", database),
             ("POSTGRES_USER", user),
             ("POSTGRES_PASSWORD", password),
         )
@@ -65,7 +67,7 @@ def load_postgres_settings() -> PostgresSettings:
                 "POSTGRES_HOST", "llm-agent-course.rwlb.rds.aliyuncs.com"
             ),
             port=os.getenv("POSTGRES_PORT", "5432"),
-            dbname=os.getenv("POSTGRES_DB", "postgres"),
+            dbname=database,
             user=user,
             password=password,
             sslmode=os.getenv("POSTGRES_SSLMODE", "prefer"),

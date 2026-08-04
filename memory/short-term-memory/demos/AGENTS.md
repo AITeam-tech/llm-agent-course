@@ -15,7 +15,8 @@
 - 订单表和会话表只使用教学构造数据，禁止写入真实用户或订单数据。
 - 每个 Demo 必须在自身的 `src/short_memory_demos/<demo_name>/` 包内放置独立的 `server.py`、FastAPI 入口和页面，并使用固定端口；不得用一个下拉框切换多个 Demo。所有启动命令和环境要求集中写在 `demos/README.md`，不为每个 Demo 重复编写 README。
 - 会话只保存消息，不维护业务任务状态、中断审批或订单快照。
-- PostgreSQL 连接必须拆分为 `POSTGRES_*` 环境变量，真实账号和密码不得写入源码、README 或 `.env.example`；`POSTGRES_SSLMODE` 必须显式保留在配置契约中，并按目标实例实际能力设置。
+- PostgreSQL 连接必须拆分为 `POSTGRES_*` 环境变量，数据库名、账号和密码必须显式填写，不得猜测或写入源码、README 或 `.env.example`；`POSTGRES_SSLMODE` 必须保留在配置契约中，并按目标实例实际能力设置。
+- Demo 03 使用官方 `PostgresSaver` 自带 schema，不额外创建业务表或重复的消息表，也不提供 SQLite 或内存存储回退；`setup()` 仅用于教学启动，生产部署应由迁移流程执行。
 
 ## 验证
 

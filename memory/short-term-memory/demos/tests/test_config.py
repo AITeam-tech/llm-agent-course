@@ -11,10 +11,13 @@ def test_missing_qwen_key_fails_configuration(monkeypatch):
 
 
 def test_missing_postgres_credentials_fail_configuration(monkeypatch):
+    monkeypatch.delenv("POSTGRES_DB", raising=False)
     monkeypatch.delenv("POSTGRES_USER", raising=False)
     monkeypatch.delenv("POSTGRES_PASSWORD", raising=False)
 
-    with pytest.raises(RuntimeError, match="POSTGRES_USER, POSTGRES_PASSWORD"):
+    with pytest.raises(
+        RuntimeError, match="POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD"
+    ):
         load_postgres_settings()
 
 

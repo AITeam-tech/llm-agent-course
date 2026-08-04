@@ -38,3 +38,13 @@ def test_new_application_instance_recovers_same_thread():
         "20260001",
         "为什么我的订单还不发货？ > 为什么我的订单还不发货？ > 20260001",
     ]
+
+
+def test_user_and_session_ids_isolate_threads():
+    checkpointer = InMemorySaver()
+    conversation = PostgresCheckpointChat(FakeLLM(), checkpointer)
+    conversation.chat(user_id="user-a", session_id="same", message="消息 A")
+
+    result = conversation.chat(user_id="user-b", session_id="same", message="消息 B")
+
+    assert [item["content"] for item in result["messages"]] == ["消息 B", "消息 B"]
