@@ -1,6 +1,6 @@
 import uvicorn
 
-from short_memory_demos.demo02_in_memory_checkpoint.app import app
+from .app import app
 
 
 if __name__ == "__main__":
