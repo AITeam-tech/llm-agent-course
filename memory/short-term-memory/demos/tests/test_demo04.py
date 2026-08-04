@@ -29,7 +29,20 @@ class FakeChatModel(BaseChatModel):
 
 class Demo03FakeLLM:
     def reply(self, messages):
-        return "模型看到：" + " > ".join(item["content"] for item in messages)
+        return "已记录。"
+
+
+def build_demo03_history(
+    checkpointer: InMemorySaver,
+    thread: str = "shipping",
+) -> None:
+    demo03 = PostgresCheckpointChat(Demo03FakeLLM(), checkpointer)
+    for message in [
+        "为什么我的订单还不发货？",
+        "订单号是 20260001。",
+        "周末家里没人，请不要周末送货。",
+    ]:
+        demo03.chat(user_id="user-a", session_id=thread, message=message)
 
 
 def test_application_can_be_imported():
@@ -39,11 +52,9 @@ def test_application_can_be_imported():
 
 
 def test_summarization_middleware_replaces_old_messages():
-    conversation = ContextCompressionChat(FakeChatModel(), InMemorySaver())
-    seeded = conversation.seed(user_id="user-a", session_id="shipping")
-
-    assert len(seeded["messages"]) == 12
-    assert seeded["summary"] == ""
+    checkpointer = InMemorySaver()
+    build_demo03_history(checkpointer)
+    conversation = ContextCompressionChat(FakeChatModel(), checkpointer)
 
     result = conversation.chat(
         user_id="user-a",
@@ -53,14 +64,14 @@ def test_summarization_middleware_replaces_old_messages():
 
     assert result["compressed"] is True
     assert result["messages"][0]["role"] == "summary"
-    assert "订单 20260001" in result["summary"]
-    assert len(result["messages"]) < 14
+    assert "订单 20260001" in result["messages"][0]["content"]
+    assert len(result["messages"]) < 8
     assert not any(
         item["content"] == "为什么我的订单还不发货？"
         for item in result["messages"]
     )
-    assert result["metrics"]["before_messages"] == 13
-    assert result["metrics"]["context_messages"] < 13
+    assert result["metrics"]["before_messages"] == 7
+    assert result["metrics"]["context_messages"] < 7
 
 
 def test_short_conversation_does_not_trigger_summary():
@@ -73,7 +84,6 @@ def test_short_conversation_does_not_trigger_summary():
     )
 
     assert result["compressed"] is False
-    assert result["summary"] == ""
     assert [item["role"] for item in result["messages"]] == ["user", "assistant"]
     assert result["model_context"] == [
         {"role": "user", "content": "为什么我的订单还不发货？"}
@@ -82,12 +92,7 @@ def test_short_conversation_does_not_trigger_summary():
 
 def test_demo04_recovers_demo03_checkpoint_with_same_thread_id():
     checkpointer = InMemorySaver()
-    demo03 = PostgresCheckpointChat(Demo03FakeLLM(), checkpointer)
-    demo03.chat(
-        user_id="user-a",
-        session_id="shipping",
-        message="为什么我的订单还不发货？",
-    )
+    build_demo03_history(checkpointer)
 
     demo04 = ContextCompressionChat(FakeChatModel(), checkpointer)
     result = demo04.chat(
@@ -96,14 +101,14 @@ def test_demo04_recovers_demo03_checkpoint_with_same_thread_id():
         message="订单号是 20260001。",
     )
 
-    assert result["messages"][0]["content"] == "为什么我的订单还不发货？"
-    assert result["messages"][2]["content"] == "订单号是 20260001。"
+    assert result["messages"][0]["role"] == "summary"
+    assert "订单 20260001" in result["messages"][0]["content"]
 
 
 def test_new_instance_recovers_summarized_checkpoint():
     checkpointer = InMemorySaver()
+    build_demo03_history(checkpointer)
     first_process = ContextCompressionChat(FakeChatModel(), checkpointer)
-    first_process.seed(user_id="user-a", session_id="shipping")
     first_process.chat(
         user_id="user-a",
         session_id="shipping",
@@ -117,14 +122,15 @@ def test_new_instance_recovers_summarized_checkpoint():
         message="送货有什么限制？",
     )
 
-    assert result["summary"]
     assert result["messages"][0]["role"] == "summary"
 
 
 def test_threads_are_isolated_and_reset_only_clears_target_thread():
-    conversation = ContextCompressionChat(FakeChatModel(), InMemorySaver())
-    conversation.seed(user_id="user-a", session_id="same")
-    conversation.seed(user_id="user-b", session_id="same")
+    checkpointer = InMemorySaver()
+    build_demo03_history(checkpointer, thread="same")
+    demo03 = PostgresCheckpointChat(Demo03FakeLLM(), checkpointer)
+    demo03.chat(user_id="user-b", session_id="same", message="另一个用户的消息")
+    conversation = ContextCompressionChat(FakeChatModel(), checkpointer)
 
     conversation.reset(user_id="user-a", session_id="same")
     result = conversation.chat(
@@ -133,5 +139,5 @@ def test_threads_are_isolated_and_reset_only_clears_target_thread():
         message="继续",
     )
 
-    assert result["compressed"] is True
-    assert result["summary"]
+    assert result["compressed"] is False
+    assert result["messages"][0]["content"] == "另一个用户的消息"

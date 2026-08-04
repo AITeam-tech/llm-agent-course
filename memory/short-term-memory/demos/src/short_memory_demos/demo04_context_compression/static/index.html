@@ -32,12 +32,11 @@
       h1 { margin: 4px 0 0; font-size: 24px; letter-spacing: 0; }
       .status { color: var(--muted); font-size: 13px; white-space: nowrap; }
       main { padding: 20px 0 32px; }
-      .controls { display: grid; grid-template-columns: minmax(160px, 1fr) minmax(160px, 1fr) auto auto; gap: 10px; align-items: end; }
+      .controls { display: grid; grid-template-columns: minmax(160px, 1fr) minmax(160px, 1fr) auto; gap: 10px; align-items: end; }
       label { display: grid; gap: 6px; color: var(--muted); font-size: 12px; }
       input, textarea { width: 100%; border: 1px solid #b9c2cb; border-radius: 6px; background: var(--paper); color: var(--ink); }
       input { min-height: 38px; padding: 8px 10px; }
       .command { min-height: 38px; border: 1px solid #aab5bf; border-radius: 6px; padding: 8px 13px; background: var(--paper); color: #34404b; font-weight: 650; }
-      .command.primary { border-color: var(--green); background: var(--green); color: #fff; }
       .command:disabled { cursor: default; opacity: .55; }
       .policy { margin: 14px 0 0; display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12px; }
       .policy-line { flex: 1; height: 1px; background: var(--line); }
@@ -101,7 +100,6 @@
       <section class="controls">
         <label>用户 ID<input id="user" value="customer-1001" /></label>
         <label>Session ID<input id="session" value="shipping-01" /></label>
-        <button id="seed" class="command primary" type="button">载入长对话</button>
         <button id="reset" class="command" type="button">清空</button>
       </section>
 
@@ -148,14 +146,14 @@
 
       <section class="composer">
         <textarea id="message" aria-label="消息">我刚才提供的订单号是什么？周末可以送货吗？</textarea>
-        <button id="send" class="send" type="button">发送并压缩</button>
+        <button id="send" class="send" type="button">发送</button>
       </section>
       <div id="event" class="event"></div>
     </main>
 
     <script>
       const byId = (id) => document.getElementById(id);
-      const buttons = ["seed", "reset", "send"];
+      const buttons = ["reset", "send"];
 
       function sessionBody(extra = {}) {
         return {
@@ -229,10 +227,7 @@
         byId("event").className = "event";
         try {
           let data;
-          if (action === "seed") {
-            data = await post("/api/seed", sessionBody());
-            byId("event").textContent = `已载入 ${data.messages.length} 条构造消息，下一条消息会触发压缩。`;
-          } else if (action === "reset") {
+          if (action === "reset") {
             data = await post("/api/reset", sessionBody());
             byId("event").textContent = "当前 thread 已清空。";
           } else {
@@ -253,7 +248,6 @@
         }
       }
 
-      byId("seed").addEventListener("click", () => runAction("seed"));
       byId("reset").addEventListener("click", () => runAction("reset"));
       byId("send").addEventListener("click", () => runAction("send"));
       byId("message").addEventListener("keydown", (event) => {
@@ -264,7 +258,7 @@
       });
       ["user", "session"].forEach((id) => {
         byId(id).addEventListener("input", () => {
-          byId("event").textContent = "thread 已切换，可载入一段构造对话。";
+          byId("event").textContent = "thread 已切换，下一次发送会恢复对应 checkpoint。";
         });
       });
       fetch("/api/health")

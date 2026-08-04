@@ -56,13 +56,6 @@ async def health():
     return {"ok": True, "demo": "demo04", "storage": "postgresql"}
 
 
-@app.post("/api/seed")
-def seed(payload: SessionRequest, request: Request):
-    user_id, session_id = _validated_session(payload)
-    conversation: ContextCompressionChat = request.app.state.conversation
-    return conversation.seed(user_id=user_id, session_id=session_id)
-
-
 @app.post("/api/reset")
 def reset(payload: SessionRequest, request: Request):
     user_id, session_id = _validated_session(payload)

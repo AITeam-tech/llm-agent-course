@@ -7,7 +7,7 @@ from typing import Any, Iterator
 from langchain.agents import create_agent
 from langchain.agents.middleware import SummarizationMiddleware
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
+from langchain_core.messages import BaseMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.postgres import PostgresSaver
@@ -28,22 +28,6 @@ SUMMARY_PROMPT = """请压缩下面这段电商客服对话，保留用户诉求
 
 请输出更新后的会话摘要。"""
 
-SEEDED_TRANSCRIPT: list[Message] = [
-    {"role": "user", "content": "为什么我的订单还不发货？"},
-    {"role": "assistant", "content": "请提供订单号。"},
-    {"role": "user", "content": "订单号是 20260001。"},
-    {"role": "assistant", "content": "已收到订单号。"},
-    {"role": "user", "content": "送达地址没有变化，还是原来的地址。"},
-    {"role": "assistant", "content": "好的，继续使用原地址。"},
-    {"role": "user", "content": "联系电话也没有变化。"},
-    {"role": "assistant", "content": "明白，联系电话保持不变。"},
-    {"role": "user", "content": "周末家里没人，请不要周末送货。"},
-    {"role": "assistant", "content": "好的，我会记住这个送达限制。"},
-    {"role": "user", "content": "如果工作日送到前，麻烦提前联系。"},
-    {"role": "assistant", "content": "好的，送达前需要提前联系。"},
-]
-
-
 def _as_message_dict(message: BaseMessage) -> Message:
     role = {
         "human": "user",
@@ -53,12 +37,6 @@ def _as_message_dict(message: BaseMessage) -> Message:
     if message.additional_kwargs.get("lc_source") == "summarization":
         role = "summary"
     return {"role": role, "content": str(message.content)}
-
-
-def _to_base_message(message: Message) -> BaseMessage:
-    if message["role"] == "user":
-        return HumanMessage(content=message["content"])
-    return AIMessage(content=message["content"])
 
 
 class ContextCompressionChat:
@@ -92,17 +70,6 @@ class ContextCompressionChat:
     @staticmethod
     def _thread_config(user_id: str, session_id: str) -> RunnableConfig:
         return {"configurable": {"thread_id": f"{user_id}:{session_id}"}}
-
-    def seed(self, *, user_id: str, session_id: str) -> dict[str, Any]:
-        config = self._thread_config(user_id, session_id)
-        with self._invoke_lock:
-            self.checkpointer.delete_thread(config["configurable"]["thread_id"])
-            self.agent.update_state(
-                config,
-                {"messages": [_to_base_message(item) for item in SEEDED_TRANSCRIPT]},
-            )
-            state = self.agent.get_state(config).values
-        return self._view(state, before_messages=list(state.get("messages", [])))
 
     def reset(self, *, user_id: str, session_id: str) -> dict[str, Any]:
         config = self._thread_config(user_id, session_id)
@@ -161,7 +128,6 @@ class ContextCompressionChat:
         return {
             "messages": [_as_message_dict(item) for item in messages],
             "model_context": [_as_message_dict(item) for item in model_context],
-            "summary": self._summary(messages),
             "metrics": {
                 "before_messages": len(before_input),
                 "context_messages": len(model_context),
@@ -175,13 +141,6 @@ class ContextCompressionChat:
                 "keep_messages": KEEP_MESSAGES,
             },
         }
-
-    @staticmethod
-    def _summary(messages: list[BaseMessage]) -> str:
-        for message in messages:
-            if message.additional_kwargs.get("lc_source") == "summarization":
-                return str(message.content)
-        return ""
 
     @staticmethod
     def _summary_id(messages: list[BaseMessage]) -> str | None:
