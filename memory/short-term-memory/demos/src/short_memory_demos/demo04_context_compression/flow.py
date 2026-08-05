@@ -7,7 +7,7 @@ from typing import Any, Iterator
 from langchain.agents import create_agent
 from langchain.agents.middleware import SummarizationMiddleware
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import BaseMessage, HumanMessage
+from langchain_core.messages import BaseMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.postgres import PostgresSaver
@@ -87,7 +87,7 @@ class ContextCompressionChat:
         with self._invoke_lock:
             # 只删除当前 thread，不影响其他用户或其他 Session。
             self.checkpointer.delete_thread(config["configurable"]["thread_id"])
-        return self._view({}, before_messages=[])
+        return self._view({})
 
     def chat(
         self,
@@ -107,13 +107,7 @@ class ContextCompressionChat:
                 config=config,
             )
 
-        # result 已包含本轮 AI 回复。右侧“模型输入”需要排除这条刚生成的回复。
-        view = self._view(
-            result,
-            before_messages=before_messages,
-            current_message=message,
-            exclude_last_response=True,
-        )
+        view = self._view(result)
         view["answer"] = str(result["messages"][-1].content)
         # 比较摘要消息 ID，而不是比较摘要文本；即使两次摘要内容相同，
         # 只要中间件本轮重新生成并替换了摘要，也能准确标记为已压缩。
@@ -125,39 +119,10 @@ class ContextCompressionChat:
     def _view(
         self,
         state: dict[str, Any],
-        *,
-        before_messages: list[BaseMessage],
-        current_message: str | None = None,
-        exclude_last_response: bool = False,
     ) -> dict[str, Any]:
         messages = list(state.get("messages", []))
-        model_context = messages[:-1] if exclude_last_response else messages
-
-        # 压缩前口径是“调用前 checkpoint + 本轮用户消息”，正好对应中间件检查的输入。
-        before_input = list(before_messages)
-        if current_message is not None:
-            before_input.append(HumanMessage(content=current_message))
-
-        # 两边复用中间件的 token_counter，避免页面指标和实际触发逻辑使用不同算法。
-        before_tokens = self._estimate(before_input)
-        context_tokens = self._estimate(model_context)
-        reduction = (
-            0
-            if not before_tokens
-            else round((1 - context_tokens / before_tokens) * 100)
-        )
         return {
-            # 仅随本轮响应返回，用于页面演示压缩过程，不会写回 checkpoint。
-            "before_context": [_as_message_dict(item) for item in before_input],
             "messages": [_as_message_dict(item) for item in messages],
-            "model_context": [_as_message_dict(item) for item in model_context],
-            "metrics": {
-                "before_messages": len(before_input),
-                "context_messages": len(model_context),
-                "before_tokens": before_tokens,
-                "context_tokens": context_tokens,
-                "reduction_percent": max(0, reduction),
-            },
             "policy": {
                 "trigger_tokens": TRIGGER_TOKENS,
                 "trigger_messages": TRIGGER_MESSAGES,
@@ -172,10 +137,6 @@ class ContextCompressionChat:
             if message.additional_kwargs.get("lc_source") == "summarization":
                 return message.id
         return None
-
-    def _estimate(self, messages: list[BaseMessage]) -> int:
-        return self.middleware.token_counter(messages)
-
 
 @contextmanager
 def open_postgres_context_compression_chat(

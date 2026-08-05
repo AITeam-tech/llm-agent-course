@@ -70,9 +70,6 @@ def test_summarization_middleware_replaces_old_messages():
         item["content"] == "为什么我的订单还不发货？"
         for item in result["messages"]
     )
-    assert result["metrics"]["before_messages"] == 7
-    assert result["metrics"]["context_messages"] < 7
-    assert result["before_context"][0]["content"] == "为什么我的订单还不发货？"
 
 
 def test_short_conversation_does_not_trigger_summary():
@@ -86,12 +83,6 @@ def test_short_conversation_does_not_trigger_summary():
 
     assert result["compressed"] is False
     assert [item["role"] for item in result["messages"]] == ["user", "assistant"]
-    assert result["before_context"] == [
-        {"role": "user", "content": "为什么我的订单还不发货？"}
-    ]
-    assert result["model_context"] == [
-        {"role": "user", "content": "为什么我的订单还不发货？"}
-    ]
 
 
 def test_demo04_recovers_demo03_checkpoint_with_same_thread_id():
