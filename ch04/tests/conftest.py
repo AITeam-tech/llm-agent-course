@@ -139,4 +139,6 @@ def settings(tmp_path) -> Settings:
         llm_base_url="https://example.test/v1",
         llm_model_id="test-model",
         llm_remote_enabled=True,
+        elasticsearch_username="elastic",
+        elasticsearch_password="test-password",
     )

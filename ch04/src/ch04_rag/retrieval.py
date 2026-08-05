@@ -37,7 +37,16 @@ class HybridRetriever:
         self.settings = settings
         self.embeddings = embeddings or SentenceTransformerModels(settings)
         self.reranker = reranker or SentenceTransformerModels(settings)
-        self.client = client or Elasticsearch(settings.elasticsearch_url, request_timeout=30)
+        client_options: dict[str, Any] = {
+            "request_timeout": settings.elasticsearch_request_timeout,
+            "max_retries": settings.elasticsearch_max_retries,
+            "retry_on_timeout": True,
+            "basic_auth": (
+                settings.elasticsearch_username,
+                settings.elasticsearch_password,
+            ),
+        }
+        self.client = client or Elasticsearch(settings.elasticsearch_url, **client_options)
 
     def health(self) -> None:
         try:

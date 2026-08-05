@@ -8,7 +8,7 @@ OpenAI-compatible model to answer only from the retrieved evidence.
 ## Stack
 
 - FastAPI and Pydantic for the API
-- Elasticsearch 9.4.3 for BM25, dense vectors, and RRF
+- Elasticsearch Serverless（Elasticsearch 8.17 API）for BM25, dense vectors, and RRF
 - `BAAI/bge-m3` for 1024-dimensional embeddings
 - `BAAI/bge-reranker-base` for second-stage reranking
 - LangChain OpenAI for evidence-grounded answer generation
@@ -20,20 +20,24 @@ slower. The default Hugging Face endpoint is `https://hf-mirror.com`; set
 
 ## Run
 
+课程使用阿里云 Elasticsearch Serverless。将 Serverless 公网地址、用户名和密码配置到
+`.env`：
+
+```dotenv
+ELASTICSEARCH_URL=https://你的Serverless公网地址
+ELASTICSEARCH_USERNAME=你的用户名
+ELASTICSEARCH_PASSWORD=你的密码
+```
+
 ```bash
 cp .env.example .env
-cd infra/elasticsearch
-cp .env.example .env
-docker compose up -d
-cd ../..
 uv sync --extra dev
 uv run python -m ch04_rag.index_knowledge --source knowledge --full-rebuild
 uv run uvicorn ch04_rag.app:app --host 127.0.0.1 --port 8014
 ```
 
 `LLM_REMOTE_ENABLED=true` and all `LLM_*` values are required before calling
-the real Chat API. Elasticsearch is reached at `http://127.0.0.1:9202` by
-default. Detailed Docker instructions live in `infra/elasticsearch/AGENTS.md`.
+the real Chat API.
 
 ```bash
 curl -sS http://127.0.0.1:8014/healthz
@@ -51,8 +55,8 @@ uv run python -m ch04_rag.real_e2e
 
 The second command uses a real Elasticsearch, downloads real BGE models when
 needed, and calls the configured remote LLM. It prints only index counts,
-retrieval mode, citation file names, and answer length. It never prints the
-API key.
+retrieval mode, citation file names, and answer length. It never prints
+credentials.
 
 `.env`, model downloads, virtual environments, and runtime logs are local data
 and are ignored by Git.

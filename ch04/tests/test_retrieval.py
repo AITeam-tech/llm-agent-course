@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 from ch04_rag.ingest import load_markdown_documents
@@ -47,3 +48,36 @@ def test_hybrid_retrieval_keeps_rrf_results_when_reranker_is_down(settings):
     assert hits
     assert mode == "hybrid_rrf_reranker_unavailable"
     assert warning == "test reranker unavailable"
+
+
+def test_hybrid_retriever_passes_basic_auth_for_serverless(settings, monkeypatch):
+    calls = {}
+    client = object()
+
+    def create_client(url, **kwargs):
+        calls["url"] = url
+        calls["kwargs"] = kwargs
+        return client
+
+    monkeypatch.setattr("ch04_rag.retrieval.Elasticsearch", create_client)
+    retriever = HybridRetriever(
+        replace(
+            settings,
+            elasticsearch_url="https://example.elasticsearch.aliyuncs.com",
+            elasticsearch_username="serverless-user",
+            elasticsearch_password="serverless-password",
+        ),
+        embeddings=FakeEmbeddings(),
+        reranker=FakeReranker(),
+    )
+
+    assert retriever.client is client
+    assert calls == {
+        "url": "https://example.elasticsearch.aliyuncs.com",
+        "kwargs": {
+            "request_timeout": 30,
+            "max_retries": 3,
+            "retry_on_timeout": True,
+            "basic_auth": ("serverless-user", "serverless-password"),
+        },
+    }
