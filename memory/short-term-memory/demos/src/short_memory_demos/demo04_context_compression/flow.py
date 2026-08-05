@@ -108,7 +108,6 @@ class ContextCompressionChat:
             )
 
         view = self._view(result)
-        view["answer"] = str(result["messages"][-1].content)
         # 比较摘要消息 ID，而不是比较摘要文本；即使两次摘要内容相同，
         # 只要中间件本轮重新生成并替换了摘要，也能准确标记为已压缩。
         view["compressed"] = self._summary_id(
