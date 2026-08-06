@@ -1,7 +1,8 @@
 # Chapter 4 RAG
 
 This directory is a self-contained RAG example. It supports macOS and Windows
-with Python 3.11+ and uses Elasticsearch plus local BGE models.
+with Python 3.11+ and uses Elasticsearch plus Alibaba Cloud Bailian embedding
+and reranking APIs.
 
 ## Setup
 
@@ -23,3 +24,12 @@ with Python 3.11+ and uses Elasticsearch plus local BGE models.
 
 `.env`, `data/`, logs, and virtual environments are local runtime data. Do not
 add them to version control. Do not import code from other chapter directories.
+
+## Indexing And Citations
+
+- `--full-rebuild` deletes the configured index before rebuilding. It is for
+  teaching and small experiments; production deployments should validate a
+  versioned index and switch an alias only after validation succeeds.
+- The current `source_uri` field contains an absolute local path. It is useful
+  for local debugging but must not be exposed to end users; production citations
+  need a stable source ID, an access-controlled URL, and a document version.
