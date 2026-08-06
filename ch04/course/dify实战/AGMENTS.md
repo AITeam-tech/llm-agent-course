@@ -53,6 +53,8 @@
 4. 为每份文档创建并填入 `product_type` 元数据：`presale`、`in_stock`、`custom`。
 5. 检索使用混合检索和 `qwen3-rerank`，Top K 为 `4`，关闭分数阈值。
 
+`product_type` 是 Dify 文档元数据，不应把 Markdown YAML front matter 当作自动映射。少量文档可在详情页填写；批量文档使用文档列表的“元数据”批量编辑，或由数据源/知识管道、服务 API 按文档 ID 批量写入。勾选“应用于所有选定文档”才会为所有选中文档创建或写入该字段。
+
 ### 检索验收
 
 - 用“预售商品什么时候发货”“现货多久发货”“定制商品发货时间”分别测试，首个命中应来自对应规则文档。
@@ -100,6 +102,7 @@ Start -> LLM 查询改写 -> Knowledge Retrieval -> LLM 基于证据回答 -> An
 05-retrieval-metadata-filter.png
 06-chatflow-graph.png
 07-chatflow-trace-query-rewrite.png
+08-dataset-batch-metadata.png
 ```
 
 ### 截图要求
