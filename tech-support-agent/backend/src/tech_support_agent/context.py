@@ -65,6 +65,8 @@ class ContextAssembler:
         current_tool_state: list[dict[str, Any]] | None = None,
         retain_current_tool_pairs: int | None = None,
         tool_context_mode: str = "protocol_pairs",
+        history_turns: list[dict[str, Any]] | None = None,
+        agent_state: dict[str, Any] | None = None,
     ) -> ContextAssembly:
         del (
             max_recent_messages,
@@ -79,7 +81,20 @@ class ContextAssembler:
 
         messages: list[BaseMessage] = [SystemMessage(content=system_prompt)]
         messages.append(self._session_memory_message(conversation_summary))
-        messages.extend(self._history_messages(recent_messages))
+        # Manager replays each durable turn as one chronological unit.  Final
+        # answering deliberately retains the historical message-only view and
+        # receives current evidence through its dedicated projection below.
+        if history_turns and tool_context_mode == "protocol_pairs":
+            messages.extend(self._history_turn_messages(history_turns))
+        else:
+            messages.extend(self._history_messages(recent_messages))
+
+        # The application-owned phase state is intentionally rendered after
+        # append-only history. This keeps the stable system/tool prefix and
+        # prior conversation eligible for same-phase prompt-prefix caching
+        # across OpenAI-compatible, Anthropic, and Gemini-style providers.
+        if agent_state:
+            messages.append(self._agent_state_message(agent_state))
 
         if tool_context_mode == "evidence":
             projection, final_message = self._project_final_context(
@@ -134,6 +149,10 @@ class ContextAssembler:
         )
 
     @classmethod
+    def _agent_state_message(cls, state: dict[str, Any]) -> HumanMessage:
+        return HumanMessage(content=cls._tagged_json_block("agent_state", state))
+
+    @classmethod
     def _runtime_context_message(
         cls,
         *,
@@ -173,6 +192,27 @@ class ContextAssembler:
                 messages.append(AIMessage(content=content))
             else:
                 messages.append(HumanMessage(content=content))
+        return messages
+
+    @classmethod
+    def _history_turn_messages(
+        cls, turns: Iterable[dict[str, Any]]
+    ) -> list[BaseMessage]:
+        """Render durable turns without separating a tool pair from its turn."""
+        messages: list[BaseMessage] = []
+        for turn in turns:
+            turn_messages = list(turn.get("messages") or [])
+            before_assistant = [
+                item for item in turn_messages if item.get("role") != "assistant"
+            ]
+            assistant_messages = [
+                item for item in turn_messages if item.get("role") == "assistant"
+            ]
+            messages.extend(cls._history_messages(before_assistant))
+            messages.extend(
+                cls._flatten(cls._event_message_groups(turn.get("context_events") or []))
+            )
+            messages.extend(cls._history_messages(assistant_messages))
         return messages
 
     @staticmethod

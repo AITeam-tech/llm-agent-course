@@ -283,7 +283,10 @@ class FakeElasticsearch:
     ) -> dict[str, Any]:
         docs = [item for bucket in self._buckets(index) for item in bucket.items()]
         if retriever:
-            query = retriever["rrf"]["retrievers"][0]["standard"]["query"]
+            first_retriever = retriever["rrf"]["retrievers"][0]
+            if "retriever" in first_retriever:
+                first_retriever = first_retriever["retriever"]
+            query = first_retriever["standard"]["query"]
         query = query or {"match_all": {}}
         if "multi_match" in query:
             search_query = query["multi_match"]["query"].lower()

@@ -34,6 +34,7 @@ dev = [
 [project.scripts]
 tech-support-agent = "tech_support_agent.app:main"
 tech-support-agent-memory-bootstrap = "tech_support_agent.memory_bootstrap:main"
+tech-support-agent-eval = "tech_support_agent.evaluate_agent:main"
 
 [build-system]
 requires = ["setuptools>=80.0.0", "wheel"]

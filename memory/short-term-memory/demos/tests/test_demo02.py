@@ -1,0 +1,45 @@
+from short_memory_demos.demo02_in_memory_checkpoint.flow import (
+    InMemoryCheckpointChat,
+)
+
+
+class FakeLLM:
+    def reply(self, messages):
+        return " > ".join(item["content"] for item in messages)
+
+
+def test_application_can_be_imported():
+    from short_memory_demos.demo02_in_memory_checkpoint.app import app
+
+    assert app.title == "Demo 02 | 能接上话的客服"
+
+
+def test_same_thread_restores_previous_messages():
+    conversation = InMemoryCheckpointChat(FakeLLM())
+
+    conversation.chat(
+        user_id="user-a",
+        session_id="shipping",
+        message="为什么我的订单还不发货？",
+    )
+    result = conversation.chat(
+        user_id="user-a",
+        session_id="shipping",
+        message="20260001",
+    )
+
+    assert [item["content"] for item in result["messages"]] == [
+        "为什么我的订单还不发货？",
+        "为什么我的订单还不发货？",
+        "20260001",
+        "为什么我的订单还不发货？ > 为什么我的订单还不发货？ > 20260001",
+    ]
+
+
+def test_user_and_session_ids_isolate_threads():
+    conversation = InMemoryCheckpointChat(FakeLLM())
+    conversation.chat(user_id="user-a", session_id="same", message="消息 A")
+
+    result = conversation.chat(user_id="user-b", session_id="same", message="消息 B")
+
+    assert [item["content"] for item in result["messages"]] == ["消息 B", "消息 B"]

@@ -1,0 +1,13 @@
+schema_version: 1
+case_id: history-business-context
+origin: initial
+turns:
+  - user_query: "为什么 EVAL-TK1001 没有自动分派？"
+    identifiers:
+      ticketId: EVAL-TK1001
+  - user_query: "刚才这个工单没有分派的原因是什么？"
+expected:
+  required_tools: [get_business_context]
+  required_facts: ["设备授权"]
+  max_steps: 8
+  max_tool_calls: 5

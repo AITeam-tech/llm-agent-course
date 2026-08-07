@@ -1,0 +1,12 @@
+schema_version: 1
+case_id: code-routing-policy
+origin: initial
+turns:
+  - user_query: "请根据代码说明任务分派策略如何按优先级选择。"
+expected:
+  required_tools: [grep_code, read_code]
+  required_source_refs: ["TicketRoutingPolicy.java"]
+  required_facts: ["HIGH"]
+  citation_required: true
+  max_steps: 6
+  max_tool_calls: 4

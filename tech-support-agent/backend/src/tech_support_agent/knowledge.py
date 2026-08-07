@@ -239,8 +239,14 @@ class KnowledgeService:
                 retriever={
                     "rrf": {
                         "retrievers": [
-                            {"standard": {"query": standard_query}},
-                            {"knn": knn},
+                            {
+                                "retriever": {"standard": {"query": standard_query}},
+                                "weight": self.settings.rag.rrf_lexical_weight,
+                            },
+                            {
+                                "retriever": {"knn": knn},
+                                "weight": self.settings.rag.rrf_vector_weight,
+                            },
                         ],
                         "rank_window_size": self.settings.rag.rrf_rank_window_size,
                         "rank_constant": self.settings.rag.rrf_rank_constant,

@@ -160,9 +160,9 @@ knowledge:
     rank_window_size: 60
     # RRF 排名常量。使用 Elasticsearch 推荐的稳定默认值。
     rank_constant: 60
-    # BM25 结果参与应用层 RRF 融合的权重。
+    # BM25 结果参与原生与应用层 RRF 融合的权重。
     lexical_weight: 1.0
-    # 向量结果参与应用层 RRF 融合的权重。当前本机句向量采用保守权重。
+    # 向量结果参与原生与应用层 RRF 融合的权重。当前本机句向量采用保守权重。
     vector_weight: 0.25
     # Agent 单次知识工具调用允许返回的最大证据数。
     max_result_limit: 6
