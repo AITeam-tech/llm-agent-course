@@ -13,8 +13,18 @@ class KnowledgeDocument:
     title: str
     body: str
     source_uri: str
+    source_version: str
     product_type: str | None
     tags: list[str] = field(default_factory=list)
+    # Offset of ``body`` in the original Markdown file, including Front Matter.
+    body_offset: int = 0
+
+
+@dataclass(frozen=True)
+class ChunkFragment:
+    section_path: str
+    content_span: tuple[int, int]
+    source_span: tuple[int, int]
 
 
 @dataclass(frozen=True)
@@ -25,9 +35,11 @@ class KnowledgeChunk:
     title: str
     content: str
     source_uri: str
-    section_path: str
+    source_version: str
     product_type: str | None
     tags: list[str]
+    fragments: list[ChunkFragment] = field(default_factory=list)
+    embedding_text: str | None = None
 
 
 @dataclass(frozen=True)
@@ -36,12 +48,13 @@ class SearchHit:
     title: str
     content: str
     source_uri: str
-    section_path: str
+    source_version: str
     product_type: str | None
     score: float
     rrf_score: float
     rerank_score: float | None
     retrieval_mode: str
+    fragments: list[ChunkFragment] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -54,7 +67,7 @@ class ConversationTurn:
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
     conversation_id: str | None = Field(default=None, max_length=128)
-    product_type: Literal["presale", "in_stock", "custom"] | None = None
+    product_type: str | None = Field(default=None, min_length=1, max_length=64)
 
     @field_validator("message")
     @classmethod
@@ -69,13 +82,14 @@ class Citation(BaseModel):
     chunk_id: str
     title: str
     source_uri: str
-    section_path: str
+    source_version: str
+    fragments: list[ChunkFragment] = Field(default_factory=list)
 
 
 class RetrievalView(BaseModel):
     mode: str
     original_query: str
-    expanded_queries: list[str]
+    search_query: str
     result_count: int
     degraded_reason: str | None = None
 

@@ -9,6 +9,29 @@ from ch04_rag.retrieval import HybridRetriever
 from .conftest import FailingReranker, FakeElasticsearch, FakeEmbeddings, FakeReranker
 
 
+class RecordingEmbeddings(FakeEmbeddings):
+    def __init__(self):
+        self.queries: list[str] = []
+        self.documents: list[str] = []
+
+    def embed_documents(self, texts) -> list[list[float]]:
+        self.documents = list(texts)
+        return super().embed_documents(texts)
+
+    def embed_query(self, text: str) -> list[float]:
+        self.queries.append(text)
+        return super().embed_query(text)
+
+
+class RecordingReranker(FakeReranker):
+    def __init__(self):
+        self.queries: list[str] = []
+
+    def rerank(self, query: str, passages) -> list[float]:
+        self.queries.append(query)
+        return super().rerank(query, passages)
+
+
 def _documents() -> list:
     root = Path(__file__).resolve().parents[1] / "knowledge"
     return load_markdown_documents(sorted(root.glob("*.md")))
@@ -22,17 +45,120 @@ def test_hybrid_retrieval_indexes_and_filters_product_type(settings):
         client=FakeElasticsearch(),
     )
     result = retriever.reindex(_documents(), full_rebuild=True)
-    hits, mode, warning = retriever.search(
-        ["预售商品 发货时间", "预售商品 支付尾款 发货规则"],
-        product_type="presale",
-    )
+    hits, mode, warning = retriever.search("预售商品 支付尾款 发货规则", product_type="presale")
 
     assert result.indexed_documents == 3
     assert result.indexed_chunks >= 3
-    assert mode == "hybrid_rrf_reranked"
+    assert mode == "hybrid_server_rrf"
     assert warning is None
     assert hits[0].product_type == "presale"
     assert "7 天内" in hits[0].content
+    assert [fragment.section_path for fragment in hits[0].fragments] == [
+        "预售商品发货规则 > 发货时间",
+        "预售商品发货规则 > 特殊说明",
+    ]
+    assert hits[0].source_version
+
+
+def test_reindex_writes_fragment_provenance_without_embedding_it(settings):
+    embeddings = RecordingEmbeddings()
+    client = FakeElasticsearch()
+    retriever = HybridRetriever(
+        settings,
+        embeddings=embeddings,
+        reranker=FakeReranker(),
+        client=client,
+    )
+
+    retriever.reindex(_documents(), full_rebuild=True)
+
+    stored = next(iter(client.documents[settings.elasticsearch_index].values()))
+    assert stored["source_version"]
+    assert stored["fragments"]
+    assert stored["section_paths"] == list(
+        dict.fromkeys(fragment["section_path"] for fragment in stored["fragments"])
+    )
+    assert all(
+        set(fragment) == {"section_path", "content_span", "source_span"}
+        for fragment in stored["fragments"]
+    )
+    assert "section_path" not in stored
+    assert "source_span" not in stored
+    assert "source_spans" not in stored
+
+    mappings = client.mappings[settings.elasticsearch_index]["properties"]
+    assert mappings["fragments"] == {"type": "object", "enabled": False}
+    assert mappings["section_paths"] == {"type": "text"}
+
+    assert embeddings.documents
+    assert all("source_span" not in text and "content_span" not in text for text in embeddings.documents)
+    assert all("product_type:" not in text for text in embeddings.documents)
+    presale_text = next(text for text in embeddings.documents if "7 天内" in text)
+    assert presale_text.count("7 天内") == 1
+
+
+def test_retrieval_keeps_two_complementary_chunks_from_one_document(settings):
+    retriever = HybridRetriever(
+        settings,
+        embeddings=FakeEmbeddings(),
+        reranker=FakeReranker(),
+        client=FakeElasticsearch(),
+    )
+    items = [
+        {
+            "_source": {
+                "chunk_id": "doc:1",
+                "document_id": "doc",
+                "title": "规则",
+                "content": "条件",
+                "source_uri": "policy.md",
+                "source_version": "sha256:test",
+                "fragments": [
+                    {
+                        "section_path": "规则 > 条件",
+                        "content_span": {"start": 0, "end": 2},
+                        "source_span": {"start": 10, "end": 20},
+                    }
+                ],
+            },
+            "_score": 1.0,
+        },
+        {
+            "_source": {
+                "chunk_id": "doc:2",
+                "document_id": "doc",
+                "title": "规则",
+                "content": "例外",
+                "source_uri": "policy.md",
+                "source_version": "sha256:test",
+                "fragments": [
+                    {
+                        "section_path": "规则 > 例外",
+                        "content_span": {"start": 0, "end": 2},
+                        "source_span": {"start": 30, "end": 40},
+                    }
+                ],
+            },
+            "_score": 0.9,
+        },
+        {
+            "_source": {
+                "chunk_id": "doc:3",
+                "document_id": "doc",
+                "title": "规则",
+                "content": "重复",
+                "source_uri": "policy.md",
+                "source_version": "sha256:test",
+                "fragments": [],
+            },
+            "_score": 0.8,
+        },
+    ]
+
+    hits = retriever._to_hits(items, "test", 4)
+
+    assert [hit.chunk_id for hit in hits] == ["doc:1", "doc:2"]
+    assert hits[1].fragments[0].source_span == (30, 40)
 
 
 def test_hybrid_retrieval_keeps_rrf_results_when_reranker_is_down(settings):
@@ -43,11 +169,28 @@ def test_hybrid_retrieval_keeps_rrf_results_when_reranker_is_down(settings):
         client=FakeElasticsearch(),
     )
     retriever.reindex(_documents(), full_rebuild=True)
-    hits, mode, warning = retriever.search(["预售商品 发货时间"], product_type="presale")
+    hits, mode, warning = retriever.search("预售商品 发货时间", product_type="presale")
 
     assert hits
-    assert mode == "hybrid_rrf_reranker_unavailable"
+    assert mode == "hybrid_server_rrf_reranker_unavailable"
     assert warning == "test reranker unavailable"
+
+
+def test_hybrid_retrieval_uses_the_same_query_for_embedding_and_reranking(settings):
+    embeddings = RecordingEmbeddings()
+    reranker = RecordingReranker()
+    retriever = HybridRetriever(
+        settings,
+        embeddings=embeddings,
+        reranker=reranker,
+        client=FakeElasticsearch(),
+    )
+    retriever.reindex(_documents(), full_rebuild=True)
+
+    retriever.search("定制商品发货时间", product_type=None)
+
+    assert embeddings.queries == ["定制商品发货时间"]
+    assert reranker.queries == ["定制商品发货时间"]
 
 
 def test_hybrid_retriever_passes_basic_auth_for_serverless(settings, monkeypatch):

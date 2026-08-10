@@ -2,7 +2,13 @@ from __future__ import annotations
 
 from .conversations import InMemoryConversationStore
 from .llm import AnswerGenerator, OpenAIAnswerGenerator
-from .models import ChatRequest, ChatResponse, Citation, ConversationTurn, RetrievalView
+from .models import (
+    ChatRequest,
+    ChatResponse,
+    Citation,
+    ConversationTurn,
+    RetrievalView,
+)
 from .query import QueryOptimizer
 from .retrieval import HybridRetriever
 
@@ -26,7 +32,7 @@ class RagChatService:
         history = self.conversations.history(conversation_id)
         optimized = self.optimizer.optimize(request.message, history)
         evidence, mode, warning = self.retriever.search(
-            optimized.expanded_queries,
+            optimized.search_query,
             product_type=request.product_type,
         )
         self.conversations.append(conversation_id, ConversationTurn(role="user", content=request.message))
@@ -36,8 +42,10 @@ class RagChatService:
                 history=history,
                 evidence=evidence,
             )
+            answer_evidence = evidence
         else:
             answer = "暂未检索到可用于确认该问题的企业规则，请补充商品类型或查看商品详情页。"
+            answer_evidence = ()
         self.conversations.append(conversation_id, ConversationTurn(role="assistant", content=answer))
         return ChatResponse(
             conversation_id=conversation_id,
@@ -47,14 +55,15 @@ class RagChatService:
                     chunk_id=item.chunk_id,
                     title=item.title,
                     source_uri=item.source_uri,
-                    section_path=item.section_path,
+                    source_version=item.source_version,
+                    fragments=item.fragments,
                 )
-                for item in evidence
+                for item in answer_evidence
             ],
             retrieval=RetrievalView(
                 mode=mode,
                 original_query=optimized.original_query,
-                expanded_queries=optimized.expanded_queries,
+                search_query=optimized.search_query,
                 result_count=len(evidence),
                 degraded_reason=warning,
             ),

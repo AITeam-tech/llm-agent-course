@@ -30,6 +30,10 @@ add them to version control. Do not import code from other chapter directories.
 - `--full-rebuild` deletes the configured index before rebuilding. It is for
   teaching and small experiments; production deployments should validate a
   versioned index and switch an alias only after validation succeeds.
-- The current `source_uri` field contains an absolute local path. It is useful
-  for local debugging but must not be exposed to end users; production citations
-  need a stable source ID, an access-controlled URL, and a document version.
+- `source_uri` must be relative to the controlled source root, or an opaque
+  external identifier when no root is available. Do not store or expose an
+  absolute local path.
+- A citation returns `source_version` and fragment-level `section_path`,
+  `content_span`, and `source_span`. Both spans use 0-based Unicode code-point
+  `[start, end)` offsets; `source_span` is valid only for the cited source
+  version.
