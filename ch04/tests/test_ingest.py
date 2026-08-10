@@ -78,7 +78,7 @@ def test_chunking_hard_splits_unpunctuated_text(tmp_path: Path):
         )
 
 
-def test_chunking_tracks_each_section_when_a_chunk_crosses_headings(tmp_path: Path):
+def test_chunking_uses_heading_paths_as_default_boundaries(tmp_path: Path):
     source = tmp_path / "sections.md"
     source.write_text(
         "# 规则\n\n## 条件\n\n满足条件后处理。\n\n## 例外\n\n例外情况不处理。",
@@ -86,6 +86,23 @@ def test_chunking_tracks_each_section_when_a_chunk_crosses_headings(tmp_path: Pa
     )
     document = load_markdown_documents([source])[0]
     chunks = chunk_document(document, token_limit=80, overlap_tokens=8)
+
+    assert len(chunks) == 2
+    assert [fragment.section_path for fragment in chunks[0].fragments] == ["规则 > 条件"]
+    assert [fragment.section_path for fragment in chunks[1].fragments] == ["规则 > 例外"]
+    raw = source.read_text(encoding="utf-8")
+    for chunk in chunks:
+        _assert_fragment_provenance(chunk, raw)
+
+
+def test_chunking_can_explicitly_merge_sections_with_fragments(tmp_path: Path):
+    source = tmp_path / "merged-sections.md"
+    source.write_text(
+        "# 规则\n\n## 条件\n\n满足条件后处理。\n\n## 例外\n\n例外情况不处理。",
+        encoding="utf-8",
+    )
+    document = load_markdown_documents([source])[0]
+    chunks = chunk_document(document, token_limit=80, overlap_tokens=8, merge_sections=True)
 
     assert len(chunks) == 1
     assert [fragment.section_path for fragment in chunks[0].fragments] == [

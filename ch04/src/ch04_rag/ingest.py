@@ -98,7 +98,11 @@ def expand_markdown_sources(source: Path) -> list[Path]:
 
 
 def chunk_document(
-    document: KnowledgeDocument, *, token_limit: int = 420, overlap_tokens: int = 48
+    document: KnowledgeDocument,
+    *,
+    token_limit: int = 420,
+    overlap_tokens: int = 48,
+    merge_sections: bool = False,
 ) -> list[KnowledgeChunk]:
     if token_limit <= 0:
         raise ValueError("token_limit must be positive")
@@ -182,6 +186,9 @@ def chunk_document(
 
     for block in _markdown_blocks(document.body):
         for piece in _split_long_block(block, piece_limit):
+            if content_parts and not pending_overlap and not merge_sections:
+                if piece.section_path != current_section:
+                    flush(overlap=False)
             piece_tokens = token_count(piece.text)
             if content_parts and current_tokens + piece_tokens > token_limit:
                 flush(overlap=piece.section_path == current_section and piece.allow_overlap)

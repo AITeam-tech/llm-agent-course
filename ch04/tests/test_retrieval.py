@@ -55,7 +55,6 @@ def test_hybrid_retrieval_indexes_and_filters_product_type(settings):
     assert "7 天内" in hits[0].content
     assert [fragment.section_path for fragment in hits[0].fragments] == [
         "预售商品发货规则 > 发货时间",
-        "预售商品发货规则 > 特殊说明",
     ]
     assert hits[0].source_version
 

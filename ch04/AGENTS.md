@@ -37,3 +37,6 @@ add them to version control. Do not import code from other chapter directories.
   `content_span`, and `source_span`. Both spans use 0-based Unicode code-point
   `[start, end)` offsets; `source_span` is valid only for the cited source
   version.
+- Policy Markdown treats h2/h3 changes as chunk boundaries by default. Cross-
+  section merging requires an explicit caller decision and must preserve a
+  fragment for every source section.
