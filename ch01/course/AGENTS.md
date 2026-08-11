@@ -26,3 +26,7 @@ does not define a shared runtime or inherit the startup assumptions of
   citations, summary, and exercises.
 - Verify external claims against official documentation or primary papers and
   place links near the relevant claim.
+- Store course diagrams as local exports under `img/<lesson-topic>/`, place each
+  diagram beside the concept it explains, and follow it with a one-sentence
+  reading conclusion. Keep an editable source link when the diagram was
+  generated with an online diagram tool.
