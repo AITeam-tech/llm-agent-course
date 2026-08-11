@@ -107,7 +107,7 @@ class OpenAIAnswerGenerator:
         evidence_text = "\n\n".join(
             f"[证据 {index}] {item.title} / "
             f"{' | '.join(dict.fromkeys(fragment.section_path for fragment in item.fragments if fragment.section_path))}\n"
-            f"{item.content}"
+            f"{item.expanded_context or item.content}"
             for index, item in enumerate(evidence, start=1)
         )
         system_prompt = """你是电商客服。只能依据提供的企业规则证据回答。

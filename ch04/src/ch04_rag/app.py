@@ -7,8 +7,9 @@ from starlette.concurrency import run_in_threadpool
 
 from .config import ConfigurationError, Settings
 from .conversations import InMemoryConversationStore
-from .llm import AnswerGenerator, OpenAIAnswerGenerator
+from .llm import AnswerGenerator, OpenAIAnswerGenerator, OpenAIQueryRewriter
 from .models import ChatRequest, ChatResponse, HealthResponse
+from .query import QueryOptimizer
 from .retrieval import HybridRetriever, RetrievalUnavailableError
 from .service import RagChatService
 
@@ -19,12 +20,17 @@ def create_app(
     retriever: HybridRetriever | None = None,
     generator: AnswerGenerator | None = None,
     conversations: InMemoryConversationStore | None = None,
+    optimizer: QueryOptimizer | None = None,
 ) -> FastAPI:
     resolved_settings = settings or Settings.from_env()
     resolved_retriever = retriever or HybridRetriever(resolved_settings)
     resolved_generator = generator or OpenAIAnswerGenerator(resolved_settings)
     resolved_conversations = conversations or InMemoryConversationStore(
         max_turns=resolved_settings.max_history_turns
+    )
+    resolved_optimizer = optimizer or QueryOptimizer(
+        rewriter=OpenAIQueryRewriter(resolved_settings),
+        protected_entity_patterns=resolved_settings.query_protected_entity_patterns,
     )
 
     @asynccontextmanager
@@ -35,6 +41,7 @@ def create_app(
             retriever=resolved_retriever,
             generator=resolved_generator,
             conversations=resolved_conversations,
+            optimizer=resolved_optimizer,
         )
         yield
 
@@ -53,6 +60,12 @@ def create_app(
 
     @app.post("/api/v1/chat", response_model=ChatResponse)
     async def chat(request_body: ChatRequest, request: Request) -> ChatResponse:
+        if (
+            request_body.product_type
+            and request.app.state.settings.product_types
+            and request_body.product_type not in request.app.state.settings.product_types
+        ):
+            raise HTTPException(status_code=422, detail="Unsupported product_type")
         service: RagChatService = request.app.state.service
         try:
             return await run_in_threadpool(service.chat, request_body)

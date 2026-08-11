@@ -55,6 +55,8 @@ class SearchHit:
     rerank_score: float | None
     retrieval_mode: str
     fragments: list[ChunkFragment] = field(default_factory=list)
+    # 扩展后的上下文（含前后兄弟 chunk），为空时生成层回退 content
+    expanded_context: str = ""
 
 
 @dataclass(frozen=True)

@@ -2,21 +2,23 @@
 
 This is a self-contained implementation of the RAG chapter. It turns shipping
 rules in `knowledge/` into Elasticsearch chunks, retrieves them with BM25 plus
-vector KNN and RRF, reranks candidates with BGE Reranker Base, then asks an
+vector KNN and RRF, reranks candidates with Alibaba Cloud Bailian, then asks an
 OpenAI-compatible model to answer only from the retrieved evidence.
 
 ## Stack
 
 - FastAPI and Pydantic for the API
 - Elasticsearch Serverless（Elasticsearch 8.17 API）for BM25, dense vectors, and RRF
-- `BAAI/bge-m3` for 1024-dimensional embeddings
-- `BAAI/bge-reranker-base` for second-stage reranking
+- `qwen3.7-text-embedding` through the Bailian OpenAI-compatible embedding API
+- `qwen3-rerank` through the Bailian compatible reranking API
 - LangChain OpenAI for evidence-grounded answer generation
 
-The code automatically selects CUDA, Apple MPS, or CPU. It therefore runs on
-Windows and macOS; CPU works everywhere but model downloads and inference are
-slower. The default Hugging Face endpoint is `https://hf-mirror.com`; set
-`HF_ENDPOINT` in the ignored `.env` when another model mirror is required.
+Set `LLM_API_KEY` and `LLM_BASE_URL` to the same Bailian workspace. The base
+URL must end in `/compatible-mode/v1`; the application derives the reranking
+endpoint from it. `EMBEDDING_DIMENSIONS` defaults to 1024. Optional
+`EMBEDDING_NORMALIZATION`, `PRODUCT_TYPES`, and
+`QUERY_PROTECTED_ENTITY_PATTERNS` configure vector preprocessing, the API
+product-type registry, and immutable query entity patterns.
 
 ## Run
 
@@ -32,6 +34,7 @@ ELASTICSEARCH_PASSWORD=你的密码
 ```bash
 cp .env.example .env
 uv sync --extra dev
+uv run python -m ch04_rag.verify_models
 uv run python -m ch04_rag.index_knowledge --source knowledge --full-rebuild
 uv run uvicorn ch04_rag.app:app --host 127.0.0.1 --port 8014
 ```
@@ -53,10 +56,10 @@ uv run pytest
 uv run python -m ch04_rag.real_e2e
 ```
 
-The second command uses a real Elasticsearch, downloads real BGE models when
-needed, and calls the configured remote LLM. It prints only index counts,
+The second command uses a real Elasticsearch, calls the configured Bailian
+models and remote LLM. It prints only index counts,
 retrieval mode, citation file names, and answer length. It never prints
 credentials.
 
-`.env`, model downloads, virtual environments, and runtime logs are local data
+`.env`, virtual environments, and runtime logs are local data
 and are ignored by Git.

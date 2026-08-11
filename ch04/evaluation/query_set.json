@@ -1,0 +1,32 @@
+[
+  {
+    "query_id": "presale-01",
+    "query": "预售商品什么时候发货",
+    "product_type": "presale",
+    "expected_source_uri": "ch04/knowledge/presale-shipping.md",
+    "gold_sections": ["预售商品发货规则 > 发货时间"],
+    "gold_chunk_ids": [],
+    "expected_conditions": ["公示日期为准", "尾款后 7 天内"],
+    "must_reject": false
+  },
+  {
+    "query_id": "custom-02",
+    "query": "那定制呢",
+    "product_type": "custom",
+    "expected_source_uri": "ch04/knowledge/custom-shipping.md",
+    "gold_sections": ["定制商品发货规则 > 发货时间"],
+    "gold_chunk_ids": [],
+    "expected_conditions": ["设计稿确认后 10 个工作日内"],
+    "must_reject": false
+  },
+  {
+    "query_id": "irrelevant-01",
+    "query": "退款规则是什么",
+    "product_type": null,
+    "expected_source_uri": null,
+    "gold_sections": [],
+    "gold_chunk_ids": [],
+    "expected_conditions": [],
+    "must_reject": true
+  }
+]

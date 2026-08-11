@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 from typing import Sequence
 
@@ -25,7 +26,8 @@ def build_parser() -> argparse.ArgumentParser:
 def run(argv: Sequence[str] | None = None) -> dict[str, object]:
     args = build_parser().parse_args(argv)
     source = args.source.resolve()
-    documents = load_markdown_documents(expand_markdown_sources(source))
+    # source_uri 使用 llm-agent-course 作为根路径，跨环境稳定
+    documents = load_markdown_documents(expand_markdown_sources(source), source_root=project_root().parent)
     result = HybridRetriever(Settings.from_env()).reindex(documents, full_rebuild=args.full_rebuild)
     return {
         "indexed_documents": result.indexed_documents,
@@ -36,7 +38,11 @@ def run(argv: Sequence[str] | None = None) -> dict[str, object]:
 
 
 def main() -> None:
-    print(json.dumps(run(), ensure_ascii=False))
+    try:
+        print(json.dumps(run(), ensure_ascii=False))
+    except ValueError as exc:
+        print(f"Invalid --source: {exc}", file=sys.stderr)
+        raise SystemExit(2) from exc
 
 
 if __name__ == "__main__":

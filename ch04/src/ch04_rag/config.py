@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import json
 import os
 from pathlib import Path
+import re
 
 from dotenv import dotenv_values
 
@@ -21,9 +23,6 @@ class Settings:
     elasticsearch_index: str
     embedding_model_id: str
     reranker_model_id: str
-    model_cache_dir: Path
-    device: str
-    hf_endpoint: str
     llm_api_key: str | None
     llm_base_url: str | None
     llm_model_id: str | None
@@ -35,7 +34,13 @@ class Settings:
     candidate_limit: int = 20
     final_limit: int = 4
     rrf_rank_constant: int = 60
+    # 命中 chunk 后向前/向后取的兄弟 chunk 数，用于上下文扩展（窗口扩展）
+    context_window: int = 1
     max_history_turns: int = 6
+    embedding_dimensions: int = 1024
+    embedding_normalization: str = "none"
+    query_protected_entity_patterns: tuple[str, ...] = ()
+    product_types: frozenset[str] = frozenset()
 
     @classmethod
     def from_env(cls, *, root: Path | None = None) -> "Settings":
@@ -47,9 +52,6 @@ class Settings:
             value = values.get(name, default)
             return str(value).strip() if value is not None else None
 
-        cache_dir = Path(get("RAG_MODEL_CACHE_DIR", "data/rag-models") or "data/rag-models")
-        if not cache_dir.is_absolute():
-            cache_dir = resolved_root / cache_dir
         elasticsearch_url = get("ELASTICSEARCH_URL")
         elasticsearch_username = get("ELASTICSEARCH_USERNAME")
         elasticsearch_password = get("ELASTICSEARCH_PASSWORD")
@@ -59,6 +61,31 @@ class Settings:
             raise ConfigurationError(
                 "ELASTICSEARCH_USERNAME and ELASTICSEARCH_PASSWORD are required"
             )
+        protected_patterns_raw = get("QUERY_PROTECTED_ENTITY_PATTERNS") or "[]"
+        try:
+            protected_patterns_payload = json.loads(protected_patterns_raw)
+        except json.JSONDecodeError as exc:
+            raise ConfigurationError(
+                "QUERY_PROTECTED_ENTITY_PATTERNS must be a JSON array of regex strings"
+            ) from exc
+        if not isinstance(protected_patterns_payload, list) or not all(
+            isinstance(pattern, str) and pattern.strip()
+            for pattern in protected_patterns_payload
+        ):
+            raise ConfigurationError(
+                "QUERY_PROTECTED_ENTITY_PATTERNS must be a JSON array of regex strings"
+            )
+        try:
+            for pattern in protected_patterns_payload:
+                re.compile(pattern)
+        except re.error as exc:
+            raise ConfigurationError(
+                "QUERY_PROTECTED_ENTITY_PATTERNS contains an invalid regex"
+            ) from exc
+        product_types_raw = get("PRODUCT_TYPES") or ""
+        product_types = frozenset(
+            item.strip() for item in product_types_raw.split(",") if item.strip()
+        )
         return cls(
             elasticsearch_url=elasticsearch_url,
             elasticsearch_index=get("ELASTICSEARCH_INDEX", "ch04-rag-shipments") or "",
@@ -66,16 +93,17 @@ class Settings:
             elasticsearch_password=elasticsearch_password,
             elasticsearch_request_timeout=int(get("ELASTICSEARCH_REQUEST_TIMEOUT", "30") or "30"),
             elasticsearch_max_retries=int(get("ELASTICSEARCH_MAX_RETRIES", "3") or "3"),
-            embedding_model_id=get("EMBEDDING_MODEL_ID", "BAAI/bge-m3") or "",
-            reranker_model_id=get("RERANKER_MODEL_ID", "BAAI/bge-reranker-base") or "",
-            model_cache_dir=cache_dir,
-            device=get("RAG_DEVICE", "auto") or "auto",
-            hf_endpoint=get("HF_ENDPOINT", "https://hf-mirror.com") or "https://hf-mirror.com",
+            embedding_model_id=get("EMBEDDING_MODEL_ID", "qwen3.7-text-embedding") or "",
+            reranker_model_id=get("RERANKER_MODEL_ID", "qwen3-rerank") or "",
             llm_api_key=get("LLM_API_KEY"),
             llm_base_url=get("LLM_BASE_URL"),
             llm_model_id=get("LLM_MODEL_ID"),
             llm_remote_enabled=(get("LLM_REMOTE_ENABLED", "false") or "false").lower()
             in {"1", "true", "yes"},
+            embedding_dimensions=int(get("EMBEDDING_DIMENSIONS", "1024") or "1024"),
+            embedding_normalization=get("EMBEDDING_NORMALIZATION", "none") or "none",
+            query_protected_entity_patterns=tuple(protected_patterns_payload),
+            product_types=product_types,
         )
 
     def require_llm(self) -> None:
@@ -92,3 +120,23 @@ class Settings:
             missing.append("LLM_REMOTE_ENABLED=true")
         if missing:
             raise ConfigurationError("Real LLM is not configured: " + ", ".join(missing))
+
+    def require_bailian_models(self) -> None:
+        missing = [
+            name
+            for name, value in {
+                "LLM_API_KEY": self.llm_api_key,
+                "LLM_BASE_URL": self.llm_base_url,
+            }.items()
+            if not value
+        ]
+        if missing:
+            raise ConfigurationError(
+                "Alibaba Cloud Bailian embedding and reranker are not configured: "
+                + ", ".join(missing)
+            )
+        if not (self.llm_base_url or "").rstrip("/").endswith("/compatible-mode/v1"):
+            raise ConfigurationError(
+                "LLM_BASE_URL must be the Bailian compatible-mode base URL ending in "
+                "/compatible-mode/v1"
+            )

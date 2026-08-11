@@ -1,14 +1,10 @@
 from __future__ import annotations
 
-import platform
-import os
-from pathlib import Path
-from typing import Protocol, Sequence
-from urllib.parse import quote
+from typing import Any, Protocol, Sequence
 
 import httpx
 
-from .config import Settings
+from .config import ConfigurationError, Settings
 
 
 class ModelUnavailableError(RuntimeError):
@@ -25,43 +21,23 @@ class Reranker(Protocol):
     def rerank(self, query: str, passages: Sequence[str]) -> list[float]: ...
 
 
-def resolve_device(configured_device: str) -> str:
-    if configured_device != "auto":
-        return configured_device
-    try:
-        import torch
+class BailianModels:
+    """Alibaba Cloud Bailian embedding and reranking API client."""
 
-        if torch.cuda.is_available():
-            return "cuda"
-        if platform.system() == "Darwin" and torch.backends.mps.is_available():
-            return "mps"
-    except Exception:
-        pass
-    return "cpu"
+    _EMBEDDING_BATCH_SIZE = 20
+    _RERANK_LIMIT = 500
 
-
-class SentenceTransformerModels:
-    """Lazy BGE loader that works on CUDA, Apple MPS, and CPU."""
-
-    def __init__(self, settings: Settings):
+    def __init__(self, settings: Settings, *, transport: httpx.BaseTransport | None = None):
         self.settings = settings
-        self._embedding_model = None
-        self._reranker_model = None
+        self.transport = transport
 
     def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
         if not texts:
             return []
-        model = self._get_embedding_model()
-        try:
-            values = model.encode(
-                list(texts),
-                batch_size=8,
-                normalize_embeddings=True,
-                show_progress_bar=False,
-            )
-        except Exception as exc:
-            raise ModelUnavailableError(f"Embedding failed: {exc}") from exc
-        return [list(map(float, vector)) for vector in values]
+        values: list[list[float]] = []
+        for start in range(0, len(texts), self._EMBEDDING_BATCH_SIZE):
+            values.extend(self._embed_batch(texts[start : start + self._EMBEDDING_BATCH_SIZE]))
+        return values
 
     def embed_query(self, text: str) -> list[float]:
         return self.embed_documents([text])[0]
@@ -69,84 +45,114 @@ class SentenceTransformerModels:
     def rerank(self, query: str, passages: Sequence[str]) -> list[float]:
         if not passages:
             return []
-        model = self._get_reranker_model()
-        try:
-            scores = model.predict(
-                [(query, passage) for passage in passages],
-                batch_size=8,
-                show_progress_bar=False,
+        if len(passages) > self._RERANK_LIMIT:
+            raise ModelUnavailableError(
+                f"Bailian {self.settings.reranker_model_id} accepts at most "
+                f"{self._RERANK_LIMIT} passages per request"
             )
-        except Exception as exc:
-            raise ModelUnavailableError(f"Reranking failed: {exc}") from exc
+        payload = {
+            "model": self.settings.reranker_model_id,
+            "query": query,
+            "documents": list(passages),
+            "top_n": len(passages),
+            "instruct": "Given a search query, retrieve relevant passages that answer the query.",
+        }
+        response = self._post(self._rerank_url(), payload, operation="Reranking")
+        raw_results = response.get("results")
+        if not isinstance(raw_results, list):
+            output = response.get("output")
+            raw_results = output.get("results") if isinstance(output, dict) else None
+        if not isinstance(raw_results, list):
+            raise ModelUnavailableError("Bailian reranker response is missing results")
+
+        scores: list[float | None] = [None] * len(passages)
+        try:
+            for item in raw_results:
+                index = int(item["index"])
+                scores[index] = float(item["relevance_score"])
+        except (KeyError, TypeError, ValueError, IndexError) as exc:
+            raise ModelUnavailableError("Bailian reranker response has invalid results") from exc
+        if any(score is None for score in scores):
+            raise ModelUnavailableError("Bailian reranker did not return every passage score")
         return [float(score) for score in scores]
 
-    def _get_embedding_model(self):
-        if self._embedding_model is None:
-            try:
-                from sentence_transformers import SentenceTransformer
+    def _embed_batch(self, texts: Sequence[str]) -> list[list[float]]:
+        response = self._post(
+            self._embedding_url(),
+            {
+                "model": self.settings.embedding_model_id,
+                "input": list(texts),
+                "dimensions": self.settings.embedding_dimensions,
+                "encoding_format": "float",
+            },
+            operation="Embedding",
+        )
+        entries = response.get("data")
+        if not isinstance(entries, list):
+            raise ModelUnavailableError("Bailian embedding response is missing data")
+        vectors: list[list[float] | None] = [None] * len(texts)
+        try:
+            for item in entries:
+                index = int(item["index"])
+                vector = [float(value) for value in item["embedding"]]
+                if len(vector) != self.settings.embedding_dimensions:
+                    raise ModelUnavailableError(
+                        "Bailian embedding dimension does not match "
+                        f"EMBEDDING_DIMENSIONS={self.settings.embedding_dimensions}"
+                    )
+                vectors[index] = vector
+        except ModelUnavailableError:
+            raise
+        except (KeyError, TypeError, ValueError, IndexError) as exc:
+            raise ModelUnavailableError("Bailian embedding response has invalid data") from exc
+        if any(vector is None for vector in vectors):
+            raise ModelUnavailableError("Bailian embedding did not return every input vector")
+        return [list(vector) for vector in vectors if vector is not None]
 
-                model_dir = self._prepare_repository(self.settings.embedding_model_id)
-                self._embedding_model = SentenceTransformer(
-                    str(model_dir),
-                    device=resolve_device(self.settings.device),
-                    trust_remote_code=True,
+    def _embedding_url(self) -> str:
+        return f"{self._compatible_mode_url()}/embeddings"
+
+    def _rerank_url(self) -> str:
+        return (
+            f"{self._compatible_mode_url().replace('/compatible-mode/v1', '/compatible-api/v1')}"
+            "/reranks"
+        )
+
+    def _compatible_mode_url(self) -> str:
+        try:
+            self.settings.require_bailian_models()
+        except ConfigurationError as exc:
+            raise ModelUnavailableError(str(exc)) from exc
+        return (self.settings.llm_base_url or "").rstrip("/")
+
+    def _post(self, url: str, payload: dict[str, Any], *, operation: str) -> dict[str, Any]:
+        try:
+            with httpx.Client(timeout=60, transport=self.transport) as client:
+                response = client.post(
+                    url,
+                    headers={"Authorization": f"Bearer {self.settings.llm_api_key}"},
+                    json=payload,
                 )
-            except Exception as exc:
-                raise ModelUnavailableError(
-                    "BGE-M3 is unavailable. Check the network, model cache, and device."
-                ) from exc
-        return self._embedding_model
+                response.raise_for_status()
+                data = response.json()
+        except httpx.HTTPStatusError as exc:
+            message = _response_message(exc.response)
+            raise ModelUnavailableError(
+                f"Bailian {operation.lower()} request failed with HTTP "
+                f"{exc.response.status_code}: {message}"
+            ) from exc
+        except (httpx.HTTPError, ValueError) as exc:
+            raise ModelUnavailableError(f"Bailian {operation.lower()} request failed: {exc}") from exc
+        if not isinstance(data, dict):
+            raise ModelUnavailableError(f"Bailian {operation.lower()} response is not an object")
+        return data
 
-    def _get_reranker_model(self):
-        if self._reranker_model is None:
-            try:
-                from sentence_transformers import CrossEncoder
 
-                model_dir = self._prepare_repository(self.settings.reranker_model_id)
-                self._reranker_model = CrossEncoder(
-                    str(model_dir),
-                    device=resolve_device(self.settings.device),
-                    trust_remote_code=True,
-                )
-            except Exception as exc:
-                raise ModelUnavailableError(
-                    "BGE Reranker Base is unavailable. Hybrid retrieval can continue without it."
-                ) from exc
-        return self._reranker_model
-
-    def _prepare_repository(self, model_id: str) -> Path:
-        model_dir = self.settings.model_cache_dir / model_id.replace("/", "--")
-        model_dir.mkdir(parents=True, exist_ok=True)
-        with httpx.Client(follow_redirects=True, timeout=httpx.Timeout(connect=20, read=600, write=60, pool=60)) as client:
-            response = client.get(f"{self.settings.hf_endpoint.rstrip('/')}/api/models/{model_id}")
-            response.raise_for_status()
-            siblings = response.json().get("siblings", [])
-            filenames = [
-                item["rfilename"]
-                for item in siblings
-                if isinstance(item, dict)
-                and isinstance(item.get("rfilename"), str)
-                and self._is_required_model_file(item["rfilename"])
-            ]
-            if not filenames:
-                raise ModelUnavailableError(f"No model files were listed for {model_id}")
-            for filename in filenames:
-                target = model_dir / filename
-                if target.is_file() and target.stat().st_size > 0:
-                    continue
-                target.parent.mkdir(parents=True, exist_ok=True)
-                partial = target.with_suffix(f"{target.suffix}.part")
-                url = f"{self.settings.hf_endpoint.rstrip('/')}/{model_id}/resolve/main/{quote(filename, safe='/')}"
-                with client.stream("GET", url) as download:
-                    download.raise_for_status()
-                    with partial.open("wb") as handle:
-                        for block in download.iter_bytes(chunk_size=1024 * 1024):
-                            handle.write(block)
-                partial.replace(target)
-        return model_dir
-
-    @staticmethod
-    def _is_required_model_file(filename: str) -> bool:
-        if filename.startswith(("imgs/", "onnx/")):
-            return False
-        return filename.endswith((".json", ".bin", ".pt", ".model"))
+def _response_message(response: httpx.Response) -> str:
+    try:
+        body = response.json()
+    except ValueError:
+        return response.reason_phrase
+    if isinstance(body, dict):
+        return str(body.get("message") or body.get("code") or response.reason_phrase)
+    return response.reason_phrase

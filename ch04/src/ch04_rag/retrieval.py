@@ -431,6 +431,38 @@ class HybridRetriever:
             hit["_final_score"] = 0.8 * semantic + 0.2 * rank_signal
         return sorted(candidates, key=lambda item: item["_final_score"], reverse=True)
 
+    def _fetch_neighbors(
+        self, document_id: str, chunk_no: int, *, window: int
+    ) -> list[dict[str, Any]]:
+        """按 document_id + chunk_no 范围取兄弟 chunk，用于上下文扩展。
+
+        复用已有索引字段（document_id 为 keyword、chunk_no 为 integer），
+        不需要额外维护父层索引。失败时返回空列表，调用方回退到 content。
+        """
+        if window <= 0:
+            return []
+        try:
+            response = self.client.search(
+                index=self.settings.elasticsearch_index,
+                size=window * 2 + 1,
+                query={
+                    "bool": {
+                        "must": [
+                            {"term": {"document_id": document_id}},
+                            {"range": {
+                                "chunk_no": {
+                                    "gte": chunk_no - window,
+                                    "lte": chunk_no + window,
+                                }
+                            }},
+                        ]
+                    }
+                },
+            )
+            return list(response["hits"]["hits"])
+        except Exception:
+            return []
+
     def _to_hits(self, items: Sequence[dict[str, Any]], mode: str, limit: int) -> list[SearchHit]:
         results: list[SearchHit] = []
         seen_chunks: set[str] = set()
@@ -458,6 +490,22 @@ class HybridRetriever:
                 for fragment in source.get("fragments", [])
                 if isinstance(fragment, dict)
             ]
+            # 上下文扩展：命中 chunk 后按 document_id + chunk_no 范围拉前后兄弟，
+            # 拼成 expanded_context 交给生成层；content 仍保留原 chunk 用于精确溯源。
+            chunk_no = source.get("chunk_no")
+            expanded_text = source["content"]
+            if isinstance(chunk_no, int):
+                neighbors = self._fetch_neighbors(
+                    document_id, chunk_no, window=self.settings.context_window
+                )
+                if neighbors:
+                    ordered = sorted(
+                        neighbors,
+                        key=lambda hit: hit["_source"].get("chunk_no", chunk_no),
+                    )
+                    expanded_text = "\n\n".join(
+                        hit["_source"]["content"] for hit in ordered
+                    )
             results.append(
                 SearchHit(
                     chunk_id=source["chunk_id"],
@@ -473,6 +521,7 @@ class HybridRetriever:
                     ),
                     retrieval_mode=mode,
                     fragments=fragments,
+                    expanded_context=expanded_text,
                 )
             )
             if len(results) >= limit:

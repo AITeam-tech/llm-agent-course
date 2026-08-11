@@ -223,3 +223,73 @@ def test_hybrid_retriever_passes_basic_auth_for_serverless(settings, monkeypatch
             "basic_auth": ("serverless-user", "serverless-password"),
         },
     }
+
+
+def test_search_expands_context_with_sibling_chunks(settings):
+    """命中 chunk 后，expanded_context 应包含前后兄弟 chunk 的内容（窗口扩展）。"""
+    retriever = HybridRetriever(
+        settings,
+        embeddings=FakeEmbeddings(),
+        reranker=FakeReranker(),
+        client=FakeElasticsearch(),
+    )
+    retriever.reindex(_documents(), full_rebuild=True)
+    hits, mode, warning = retriever.search(
+        "预售商品 支付尾款 发货规则", product_type="presale"
+    )
+
+    assert hits
+    # content 仍是命中 chunk 自身（精确溯源用）
+    assert "7 天内" in hits[0].content
+    # context 由命中 + 兄弟 chunk 拼成，包含相邻 chunk 的内容
+    assert "48 小时发货承诺" in hits[0].expanded_context
+    assert len(hits[0].expanded_context) > len(hits[0].content)
+    assert mode == "hybrid_server_rrf"
+
+
+def test_context_falls_back_to_content_when_chunk_no_missing(settings):
+    """_source 缺少 chunk_no 时，expanded_context 回退到 content，不报错。"""
+    retriever = HybridRetriever(
+        settings,
+        embeddings=FakeEmbeddings(),
+        reranker=FakeReranker(),
+        client=FakeElasticsearch(),
+    )
+    items = [
+        {
+            "_source": {
+                "chunk_id": "doc:1",
+                "document_id": "doc",
+                "title": "规则",
+                "content": "条件内容",
+                "source_uri": "policy.md",
+                "source_version": "sha256:test",
+                "fragments": [],
+            },
+            "_score": 1.0,
+        }
+    ]
+
+    hits = retriever._to_hits(items, "test", 4)
+
+    assert len(hits) == 1
+    assert hits[0].content == "条件内容"
+    assert hits[0].expanded_context == "条件内容"
+
+
+def test_context_window_zero_disables_expansion(settings):
+    """context_window=0 时关闭窗口扩展，expanded_context 等于 content。"""
+    from dataclasses import replace as _replace
+    retriever = HybridRetriever(
+        _replace(settings, context_window=0),
+        embeddings=FakeEmbeddings(),
+        reranker=FakeReranker(),
+        client=FakeElasticsearch(),
+    )
+    retriever.reindex(_documents(), full_rebuild=True)
+    hits, _, _ = retriever.search(
+        "预售商品 支付尾款 发货规则", product_type="presale"
+    )
+
+    assert hits
+    assert hits[0].expanded_context == hits[0].content

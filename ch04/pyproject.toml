@@ -11,7 +11,6 @@ dependencies = [
   "pydantic>=2.11.0,<3.0.0",
   "python-dotenv>=1.1.0,<2.0.0",
   "PyYAML>=6.0,<7.0",
-  "sentence-transformers>=3.4.0,<4.0.0",
   "uvicorn>=0.35.0,<1.0.0",
 ]
 
@@ -23,6 +22,7 @@ dev = [
 
 [project.scripts]
 ch04-rag-index = "ch04_rag.index_knowledge:main"
+ch04-rag-verify-models = "ch04_rag.verify_models:main"
 
 [build-system]
 requires = ["setuptools>=80.0.0", "wheel"]
