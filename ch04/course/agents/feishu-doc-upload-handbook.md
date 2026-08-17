@@ -1,19 +1,62 @@
 # 飞书文档上传经验手册
 
-> 基于 `ch04` 课程文档（09_RAG全景.md、10_索引构建.md）上传飞书 wiki 的实战总结。
+> 基于 `ch04` 课程文档（09_RAG全景.md ~ 12_证据驱动的RAG问答.md）上传飞书 wiki 的实战总结。
 >
-> 日期：2026-08-06 · 场景：Markdown 课程文档 → 飞书 Wiki 子页面
+> 更新日期：2026-08-17 · 场景：Markdown 课程文档 → 飞书 Wiki 子页面
 
 ---
 
 ## 目录
 
+0. [Quick Start — LLM 执行入口](#0-quick-start--llm-执行入口)
 1. [整体流程](#1-整体流程)
 2. [内容一致性](#2-内容一致性)
 3. [图片上传与排版](#3-图片上传与排版)
 4. [ASCII 图转画布](#4-ascii-图转画布)
 5. [常见问题与解决方案](#5-常见问题与解决方案)
 6. [检查清单](#6-检查清单)
+
+---
+
+## 0. Quick Start — LLM 执行入口
+
+> 用户发出一条简洁指令时，LLM 按此 SOP 展开执行。
+
+### 输入格式
+
+用户只需要提供：
+```
+根据手册，上传以下文件到飞书：
+- 本地文件路径列表（每行一个）
+- 飞书父节点 URL 或 token
+```
+
+LLM 自动补充：
+- **图片目录** — 扫描本地 Markdown 文件中的 `![...](img/dify/xxx.png)` 引用，自动定位 `img/dify/` 目录
+- **图片尺寸** — 从 `_img_cache/` 读取或 `sips -g` 实时获取
+- **排除保留为 ASCII 的图** — "本节导图"、"源码结构"类目录树不做 Mermaid 转换
+
+### 执行步骤速查
+
+| 步骤 | 操作 | 命令 |
+|------|------|------|
+| 1 | 创建 Wiki 子节点 | `wiki +node-create --parent-node-token <token> --title "<章节标题>"` |
+| 2 | 写入 Markdown 内容 | `docs +create --doc-format markdown --title "<章节标题>" --content "$(cat <file.md>)"` |
+| 3 | 上传图片到文档末尾 | `docs +media-insert --doc <doc_id> --file <img_path> --width <w> --height <h>`（每张图一次） |
+| 4 | 用 str_replace 定位图片 | `docs +update --command str_replace --doc-format markdown --pattern "锚点前文本...锚点后文本" --content "锚点前文本\n\n![](图片URL)\n\n锚点后文本"` |
+| 5 | ASCII 图转 Mermaid | `docs +update --command str_replace --doc-format markdown --pattern "旧的\`\`\`text块" --content "新的\`\`\`mermaid块"` |
+| 6 | 保留特定 ASCII 图 | "本节导图"、"源码结构"等目录树不做转换，跳过 |
+| 7 | 清理末尾重复图片 | 末尾残留的 `![](media-insert-url)` 用 str_replace 删掉 |
+| 8 | 验证 | `docs +fetch --doc-format markdown` 对比内容、图片数量、mermaid 块数 |
+
+### 关键规则（必须遵守）
+
+1. **图片定位用 str_replace，不用 block_move_after** — 在 markdown 模式下，用锚点文本前后包裹插入图片 URL
+2. **ASCII 图转换** — ` ```text ` 替换为 ` ```mermaid ` 即可，飞书自动渲染为画布，无需 `whiteboard +update`
+3. **保留 ASCII 的图** — "本节导图"、"源码结构"等目录树改回 ` ```text ` 不做转换
+4. **清理末尾图片** — 每张图片用 `media-insert` 上传后，文档末尾会残留，最后用 `str_replace` 批量删除
+5. **Unicode 引号** — 中文 `"` `"`（U+201C/U+201D）与 ASCII `"` 不同，用 Python 脚本传递字符串避免 bash 转义问题
+6. **先 fetch 再操作** — 每次操作前先 `docs +fetch` 获取最新内容，确保 pattern 能匹配
 
 ---
 
@@ -24,15 +67,19 @@
     │
     ├── 1. 创建飞书文档 ──→ lark-cli docs +create --doc-format markdown
     │
-    ├── 2. 处理 ASCII 图 ──→ 转换为 Mermaid → whiteboard +update
+    ├── 2. 上传截图图片 ──→ docs +media-insert（先上传到末尾，后期用 str_replace 定位）
     │
-    ├── 3. 上传截图图片 ──→ docs +media-insert --file <path> --width --height
+    ├── 3. 截图图片定位 ──→ docs +update --command str_replace（markdown 模式，在锚点文本间插入图片 URL）
     │
-    ├── 4. 调整图片位置 ──→ docs +update --command block_move_after
+    ├── 4. 处理 ASCII 图 ──→ 批量或逐个替换 ```text 为 ```mermaid（str_replace markdown 模式）
     │
-    ├── 5. 补充遗漏文本 ──→ docs +update --command str_replace (markdown 模式)
+    ├── 5. 保留特定 ASCII 图 ──→ 某些图（如本节导图、目录结构）按需保留为文本代码块
     │
-    └── 6. 检查整体效果 ──→ docs +fetch 验证
+    ├── 6. 清理末尾重复图片 ──→ str_replace 删除文档末尾残留的 media-insert 图片
+    │
+    ├── 7. 补充遗漏文本 ──→ docs +update --command str_replace (markdown 模式)
+    │
+    └── 8. 检查整体效果 ──→ docs +fetch 验证
 ```
 
 ### 1.1 前置条件
@@ -189,9 +236,54 @@ lark-cli docs +update --command str_replace \
 # 4. 删除旧图片对应的空标记（如果有多余的 `![](...)` 块）
 ```
 
-### 3.6 图片格式
+### 3.6 另一种更稳定的方法：str_replace 定位图片
 
-飞书建议使用 PNG 格式。截图图片建议保留原始分辨率，不要缩小后再上传。
+实践中发现，`block_move_after` 需要获取 block ID，且操作较复杂。更稳定的方法是**直接用 `str_replace` 在 markdown 模式中插入图片 URL**：
+
+```bash
+# 1. 先用 docs +media-insert 上传图片到文档末尾（获取图片 URL）
+lark-cli docs +media-insert --doc "<doc_id>" --file xxx.png --width 1267 --height 767
+
+# 2. 用 docs +fetch 获取图片 URL
+# 3. 使用 str_replace 在锚点文本间插入图片
+lark-cli docs +update --doc "<doc_id>" \
+  --command str_replace \
+  --doc-format markdown \
+  --pattern "锚点前文本...锚点后文本" \
+  --content "锚点前文本\n\n![](图片URL)\n\n锚点后文本"
+```
+
+**关键技巧：**
+- 锚点文本选择目标位置前后各一段独特文本，确保唯一匹配
+- 图片 URL 需要用 `\n\n` 包裹，形成独立段落
+- 替换后文档末尾会残留 `media-insert` 的原始图片，需要后续清理
+
+### 3.7 清理文档末尾重复图片
+
+使用 `str_replace` 插入图片后，文档末尾会残留 `media-insert` 追加的原始图片。需要清理：
+
+```bash
+# 1. 获取文档末尾的图片块
+# 2. 用 str_replace 替换为空
+lark-cli docs +update --doc "<doc_id>" \
+  --command str_replace \
+  --doc-format markdown \
+  --pattern "![](...末尾图片URL...)" \
+  --content ""
+```
+
+**注意：** 如果末尾有多张图片，需要逐张或批量删除。
+
+### 3.8 图片数量核对
+
+上传完成后，核对本地图片数量与飞书文档图片数量是否一致：
+
+```python
+# 本地图片数
+grep -c '!\[.*\](img/' local_file.md
+# 飞书图片数
+grep -c 'download/authcode' feishu_markdown.md
+```
 
 ---
 
@@ -201,7 +293,7 @@ lark-cli docs +update --command str_replace \
 
 将 Markdown 中的 ASCII 图（`│├──└──` 等字符组成的流程图）转换为飞书画布可以大幅提升视觉效果。
 
-**推荐方案：** 转换为 Mermaid 语法，插入到 `<whiteboard type="mermaid">` 标签中，然后使用 `whiteboard +update` 渲染。
+**推荐方案：** 在 markdown 模式下用 `str_replace` 将 ` ```text ` 代码块直接替换为 ` ```mermaid ` 代码块。飞书收到 ` ```mermaid ` 语法后会自动渲染为可编辑画布，**无需额外调用 `whiteboard +update`**。
 
 ### 4.2 Mermaid 转换示例
 
@@ -225,20 +317,37 @@ flowchart TD
 ```
 ```
 
-### 4.3 渲染 Mermaid 画布
+### 4.3 批量转换命令
 
 ```bash
-# 1. 在文档中插入 Mermaid 白板标记
-# 2. 获取白板块 ID
-# 3. 渲染
-lark-cli whiteboard +update \
-  --whiteboard-token "<block_token>" \
-  --input_format mermaid \
-  --overwrite \
-  --format json
+# 先用 docs +fetch 获取当前文档的 markdown 内容
+# 找到 ```text 代码块，替换为 ```mermaid
+lark-cli docs +update --doc "<doc_id>" \
+  --command str_replace \
+  --doc-format markdown \
+  --pattern '```text\n...原ASCII内容...\n```' \
+  --content '```mermaid\n...Mermaid代码...\n```'
 ```
 
-### 4.4 ASCII 图转换注意事项
+### 4.4 批量转换工作流
+
+当有大量 ASCII 图（如 20+ 个）需要转换时，使用 Workflow 并行处理：
+
+1. 先提取所有文档中带 `│├→▼` 等字符的代码块
+2. 并行调用 agent 将每个 ASCII 图转为 Mermaid
+3. 汇总后逐个用 `str_replace` 替换
+
+### 4.5 保留特定图为 ASCII
+
+并非所有 ASCII 图都适合转为 Mermaid。以下情况建议保留为 ASCII：
+
+- **本节导图/目录树**：层级较多的思维导图，ASCII 树形结构更清晰
+- **目录结构**（如 `src/ch04_rag/├── models.py`）：文件树结构
+- **简单线性流程**（3-4 步的箭头流程）：ASCII 简单直观
+
+转换前先确认用户意图，或转换后用户可要求将特定图改回 ASCII。
+
+### 4.6 ASCII 图转换注意事项
 
 - **树形结构**（目录、思维导图）→ `flowchart TB` 或 `flowchart LR`
 - **流程步骤**（带箭头）→ `flowchart TD` / `flowchart LR`
@@ -295,6 +404,51 @@ degrade_code=1013,msg=str_replace pattern was not found in the document
 
 **解决方案：** 不要硬编码图片 URL，始终通过 `docs +fetch` 获取当前 URL 后再进行操作。
 
+### 5.7 Unicode 智能引号导致 str_replace 匹配失败
+
+中文文档中常见 `"`（U+201C）和 `"`（U+201D）智能引号，与 ASCII 直引号 `"`（U+0022）不同。在 str_replace 中如果用了错误的引号，会返回 `degrade_code=1013`。
+
+**解决方案：**
+
+```python
+# 用 Python 脚本精确控制字符串，避免 bash 转义问题
+pattern = '文本中的“智能引号”内容'  # Python 字符串直接包含 Unicode 字符
+```
+
+**检测方法：** 用 Python 检查字符的 Unicode 编码：
+
+```python
+for ch in text:
+    if ord(ch) in [0x201C, 0x201D, 0x2018, 0x2019]:
+        print(f'U+{ord(ch):04X} {repr(ch)}')
+```
+
+### 5.8 str_replace 在 XML 模式中匹配失败
+
+当 markdown 模式的 `str_replace` 因特殊字符（如代码块内容、Unicode 符号）匹配失败时，可改用 **XML 模式 + block_replace**：
+
+```bash
+# 1. 获取文档的 XML 内容，找到目标块的 ID
+lark-cli docs +fetch --doc "<doc_id>" --detail with-ids
+
+# 2. 用 block_replace 替换目标块
+lark-cli docs +update --doc "<doc_id>" \
+  --command block_replace \
+  --doc-format xml \
+  --block-id "doxcny5kMyOvJnXnrRyLmaGUCbf" \
+  --content '<whiteboard type="mermaid">flowchart LR ...</whiteboard>'
+```
+
+**注意：** `block_replace` 需要 block ID，只能从 `--detail with-ids` 的 XML 输出中获取。
+
+### 5.9 首段代码块语言标记差异
+
+飞书导入 markdown 时，` ```text ` 和 ` ``` `（无语言标记）的代码块均被渲染为纯文本代码块。但在 `str_replace` 匹配时，需要区分文档中实际使用的是哪种格式。先 `docs +fetch` 查看实际内容，再确定 pattern。
+
+### 5.10 连续操作间 revision 变化
+
+每次 `docs +update` 操作后文档的 `revision_id` 会递增。连续操作时，前一次操作的结果可能影响后一次操作的 pattern 匹配（如插入了图片会改变周围文本的布局）。建议每次操作后重新 fetch 确认最新内容。
+
 ---
 
 ## 6. 检查清单
@@ -309,15 +463,20 @@ degrade_code=1013,msg=str_replace pattern was not found in the document
 
 - [ ] 创建文档时使用 `--doc-format markdown`
 - [ ] 图片上传指定 `--width` 和 `--height`
-- [ ] ASCII 图转换为 Mermaid 并渲染画布
-- [ ] 图片按顺序插入到正确位置
+- [ ] 用 `str_replace` 在锚点文本间插入图片到正确位置（而非 `block_move_after`）
+- [ ] ASCII 图转换为 Mermaid 画布（` ```text` → ` ```mermaid`）
+- [ ] 确认"本节导图"等目录类图是否保留为 ASCII
 - [ ] 补充缺失的文本段落
+- [ ] 检查 Unicode 智能引号是否影响 str_replace 匹配
 
 ### 上传后
 
 - [ ] 使用 `docs +fetch --doc-format markdown` 对比内容完整性
+- [ ] 检查图片数量是否与本地一致
+- [ ] 清理文档末尾残留的 `media-insert` 重复图片
 - [ ] 检查图片顺序是否正确
 - [ ] 检查图片是否清晰
+- [ ] 检查 Mermaid 画布是否渲染正确
 - [ ] 检查表格、代码块、列表是否正确渲染
 - [ ] 清理临时目录
 

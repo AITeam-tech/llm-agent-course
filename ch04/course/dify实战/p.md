@@ -121,4 +121,4 @@ LLM 查询改写.search_query
 
 - `10_索引构建.md`：模型、上传、索引、分段和元数据验收。
 - `11_混合检索.md`：混合检索、Rerank、元数据过滤及与 RRF 的边界。
-- `12_Query优化.md`：Query 改写、证据上下文、Grounded Prompt、回答引用和运行追踪。
+- `12_证据驱动的RAG问答.md`：Query 改写、证据上下文、Grounded Prompt、回答引用和运行追踪。
