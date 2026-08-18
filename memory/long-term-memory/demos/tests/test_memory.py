@@ -1,0 +1,198 @@
+from __future__ import annotations
+
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from mem0.configs.base import MemoryConfig
+
+from long_term_memory_demo.config import Settings
+from long_term_memory_demo.memory import Mem0MemoryStore, MemoryOwnershipError
+from long_term_memory_demo.models import MemoryCandidate
+
+
+def _settings(tmp_path: Path) -> Settings:
+    return Settings(
+        llm_api_key="test-key",
+        llm_base_url="https://example.test/compatible-mode/v1",
+        llm_model_id="qwen-plus",
+        llm_request_timeout=30,
+        elasticsearch_url="http://es.example.test:9200",
+        elasticsearch_username="course",
+        elasticsearch_password="secret",
+        elasticsearch_index="long-term-memory-v1",
+        elasticsearch_request_timeout=30,
+        elasticsearch_max_retries=3,
+        elasticsearch_verify_certs=False,
+        embedding_model_id="qwen3.7-text-embedding",
+        embedding_dimensions=1024,
+        postgres_connection_string="dbname=test",
+        memory_top_k=3,
+        memory_candidate_limit=20,
+        memory_score_threshold=0.7,
+        memory_history_db=tmp_path / "history.db",
+    )
+
+
+class FakeVectorStore:
+    def __init__(self) -> None:
+        self.calls = []
+
+    def search(self, **kwargs):
+        self.calls.append(kwargs)
+        return [
+            SimpleNamespace(
+                id="mem-1",
+                score=0.91,
+                payload={
+                    "data": "用户喜欢黑色衣服",
+                    "user_id": "user-1",
+                    "memory_key": "preference.clothing.color",
+                },
+            ),
+            SimpleNamespace(
+                id="mem-low",
+                score=0.4,
+                payload={
+                    "data": "低相关记忆",
+                    "user_id": "user-1",
+                    "memory_key": "preference.food.spicy",
+                },
+            ),
+        ]
+
+
+class FakeMem0:
+    def __init__(self) -> None:
+        self.embedding_model = SimpleNamespace(embed=lambda text, action: [0.1] * 1024)
+        self.vector_store = FakeVectorStore()
+        self.items = {
+            "mem-1": {
+                "id": "mem-1",
+                "memory": "用户喜欢黑色衣服",
+                "user_id": "user-1",
+                "metadata": {"memory_key": "preference.clothing.color"},
+            }
+        }
+        self.updated = []
+        self.deleted = []
+
+    def get_all(self, *, filters, top_k, show_expired):
+        results = [
+            item
+            for item in self.items.values()
+            if item.get("user_id") == filters["user_id"]
+            and (
+                not filters.get("memory_key")
+                or item["metadata"]["memory_key"] == filters["memory_key"]
+            )
+        ]
+        return {"results": results}
+
+    def update(self, memory_id, *, text, metadata):
+        self.updated.append((memory_id, text, metadata))
+        self.items[memory_id]["memory"] = text
+
+    def add(self, text, *, user_id, metadata, infer):
+        assert infer is False
+        self.items["mem-new"] = {
+            "id": "mem-new",
+            "memory": text,
+            "user_id": user_id,
+            "metadata": metadata,
+        }
+        return {"results": [{"id": "mem-new"}]}
+
+    def get(self, memory_id):
+        return self.items.get(memory_id)
+
+    def delete(self, memory_id):
+        self.deleted.append(memory_id)
+        self.items.pop(memory_id, None)
+
+
+class FakeClient:
+    def info(self):
+        return {"version": {"number": "8.17.0"}}
+
+
+def _store(tmp_path: Path, memory: FakeMem0 | None = None) -> Mem0MemoryStore:
+    return Mem0MemoryStore(
+        _settings(tmp_path),
+        client=FakeClient(),
+        memory=memory or FakeMem0(),
+        initialize_index=False,
+    )
+
+
+def test_search_uses_mem0_vector_adapter_without_keyword_search(tmp_path: Path):
+    memory = FakeMem0()
+    store = _store(tmp_path, memory)
+
+    result = store.search("推荐衣服", user_id="user-1")
+
+    assert [item.id for item in result] == ["mem-1"]
+    assert memory.vector_store.calls[0]["filters"] == {"user_id": "user-1"}
+    assert memory.vector_store.calls[0]["top_k"] == 20
+
+
+def test_apply_candidates_updates_existing_memory_key(tmp_path: Path):
+    memory = FakeMem0()
+    store = _store(tmp_path, memory)
+
+    events = store.apply_candidates(
+        user_id="user-1",
+        candidates=[
+            MemoryCandidate(
+                memory_key="preference.clothing.color",
+                text="用户喜欢白色衣服",
+            )
+        ],
+    )
+
+    assert events[0].event == "UPDATE"
+    assert events[0].id == "mem-1"
+    assert memory.updated[0][1] == "用户喜欢白色衣服"
+
+
+def test_delete_action_removes_matching_memory_key(tmp_path: Path):
+    memory = FakeMem0()
+    store = _store(tmp_path, memory)
+
+    events = store.apply_candidates(
+        user_id="user-1",
+        candidates=[
+            MemoryCandidate(
+                memory_key="preference.clothing.color",
+                action="DELETE",
+            )
+        ],
+    )
+
+    assert events[0].event == "DELETE"
+    assert memory.deleted == ["mem-1"]
+
+
+def test_delete_rejects_another_user(tmp_path: Path):
+    store = _store(tmp_path)
+
+    with pytest.raises(MemoryOwnershipError):
+        store.delete(user_id="user-2", memory_id="mem-1")
+
+
+def test_custom_knn_query_contains_user_and_expiration_filters(tmp_path: Path):
+    store = _store(tmp_path)
+    query = store._knn_query(
+        [0.1] * 1024,
+        20,
+        {"user_id": "user-1"},
+    )
+
+    filters = query["knn"]["filter"]["bool"]["filter"]
+    assert {"term": {"metadata.user_id": "user-1"}} in filters
+    assert query["knn"]["num_candidates"] == 60
+
+    config = MemoryConfig(**store._mem0_config())
+    assert config.vector_store.provider == "elasticsearch"
+    assert config.vector_store.config.collection_name == "long-term-memory-v1"
+    assert config.embedder.config["embedding_dims"] == 1024

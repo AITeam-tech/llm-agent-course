@@ -1,0 +1,25 @@
+# 长期记忆 Demo 项目规则
+
+## 项目说明
+
+- 本目录是电商客服长期记忆的独立可运行 Demo。
+- Python 版本为 3.11+，使用 `uv` 管理依赖。
+- LangGraph + PostgreSQL `PostgresSaver` 只负责短期会话状态；Mem0 OSS + Elasticsearch 只负责用户长期记忆。
+- 订单、支付、库存、物流和售后状态必须来自业务工具，禁止写入长期记忆。
+
+## 配置和数据边界
+
+- 本机配置只写入 `.env`；提交的变量契约为 `.env.example`。
+- 所有运行配置必须在 `.env` 中显式赋值，应用代码不提供环境默认值；`__SET_LOCALLY__` 只表示待填写，启动时必须拒绝。
+- Elasticsearch 长期记忆索引固定为 `long-term-memory-v1`，向量维度固定为 1024。
+- Mem0 使用 `infer=False` 接收应用层筛选后的记忆候选，避免默认实体索引和隐式业务事实写入。
+- Mem0 运行历史保存在忽略目录 `.data/`，不提交运行数据库、日志、用户对话或记忆数据。
+- Demo 输入只能使用教学构造的用户、订单和记忆数据。
+
+## 启动和验证
+
+- 安装依赖：`uv sync`
+- 启动：`uv run python -m long_term_memory_demo.server`
+- 测试：`uv run pytest`
+- 编译检查：`uv run python -m compileall src tests`
+- 所有命令均在本目录执行。

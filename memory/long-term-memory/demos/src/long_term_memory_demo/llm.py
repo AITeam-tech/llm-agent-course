@@ -1,0 +1,144 @@
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Sequence
+from typing import Any, Protocol
+
+from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
+from langchain_openai import ChatOpenAI
+
+from .config import Settings
+from .models import MemoryCandidate, MemoryRecord
+
+ALLOWED_MEMORY_KEYS = {
+    "preference.clothing.color": "用户稳定的服装颜色偏好",
+    "preference.clothing.size": "用户当前常用的服装尺码",
+    "preference.delivery.method": "用户稳定的配送或取件偏好",
+    "preference.food.spicy": "用户对辣味的稳定偏好",
+}
+
+_TRANSACTION_FACT = re.compile(
+    r"(订单|退款|支付|物流|库存).{0,20}(状态|已经|已|未|成功|失败|完成|发货|到货)"
+)
+
+
+class AgentModel(Protocol):
+    def reply(
+        self,
+        messages: Sequence[BaseMessage],
+        memories: Sequence[MemoryRecord],
+        business_result: str | None,
+    ) -> str: ...
+
+    def extract_candidates(
+        self, user_message: str, assistant_answer: str
+    ) -> list[MemoryCandidate]: ...
+
+
+class QwenAgentModel:
+    def __init__(self, settings: Settings) -> None:
+        self._model = ChatOpenAI(
+            api_key=settings.llm_api_key,
+            base_url=settings.llm_base_url,
+            model=settings.llm_model_id,
+            temperature=0,
+            timeout=settings.llm_request_timeout,
+        )
+
+    def reply(
+        self,
+        messages: Sequence[BaseMessage],
+        memories: Sequence[MemoryRecord],
+        business_result: str | None,
+    ) -> str:
+        memory_context = (
+            "\n".join(f"- [{item.memory_key}] {item.text}" for item in memories)
+            or "- 无相关长期记忆"
+        )
+        business_context = business_result or "未调用业务系统"
+        system = SystemMessage(
+            content=(
+                "你是电商客服。回答要简洁、准确。长期记忆只能用于理解用户偏好，"
+                "不能作为订单、支付、库存、物流或退款状态的事实来源。涉及交易状态时，"
+                "只能依据下方业务系统结果；没有结果时必须说明无法确认。\n\n"
+                f"长期记忆：\n{memory_context}\n\n"
+                f"业务系统结果：\n{business_context}"
+            )
+        )
+        response = self._model.invoke([system, *list(messages)[-20:]])
+        return _message_text(response.content)
+
+    def extract_candidates(
+        self, user_message: str, assistant_answer: str
+    ) -> list[MemoryCandidate]:
+        allowed = "\n".join(
+            f"- {key}: {description}"
+            for key, description in ALLOWED_MEMORY_KEYS.items()
+        )
+        prompt = (
+            "从用户本轮表达中提取可跨会话复用的稳定偏好。只允许下面的 memory_key：\n"
+            f"{allowed}\n\n"
+            "禁止保存订单、支付、退款、物流、库存状态，禁止保存客服回复中的推测，"
+            "禁止根据客服回复反推用户偏好。用户明确要求删除某项偏好时，action 返回 DELETE；"
+            "新增或更正偏好时 action 返回 UPSERT。没有候选时返回空数组。"
+            "只返回 JSON，格式为："
+            '{"memories":[{"memory_key":"...","action":"UPSERT|DELETE",'
+            '"text":"UPSERT 时填写用户偏好，DELETE 时为空"}]}。\n\n'
+            f"用户消息：{user_message}\n客服回复：{assistant_answer}"
+        )
+        response = self._model.invoke(
+            [
+                SystemMessage(content="你是长期记忆候选提取器，只输出合法 JSON。"),
+                HumanMessage(content=prompt),
+            ]
+        )
+        return _parse_candidates(_message_text(response.content))
+
+
+def _message_text(content: Any) -> str:
+    if isinstance(content, str):
+        return content.strip()
+    if isinstance(content, list):
+        values = []
+        for item in content:
+            if isinstance(item, str):
+                values.append(item)
+            elif isinstance(item, dict) and isinstance(item.get("text"), str):
+                values.append(item["text"])
+        return "".join(values).strip()
+    return str(content).strip()
+
+
+def _parse_candidates(raw: str) -> list[MemoryCandidate]:
+    cleaned = raw.strip()
+    if cleaned.startswith("```"):
+        cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned)
+        cleaned = re.sub(r"\s*```$", "", cleaned)
+    try:
+        payload = json.loads(cleaned)
+    except json.JSONDecodeError:
+        return []
+    values = payload.get("memories", []) if isinstance(payload, dict) else []
+    if not isinstance(values, list):
+        return []
+
+    by_key: dict[str, MemoryCandidate] = {}
+    for item in values:
+        if not isinstance(item, dict):
+            continue
+        memory_key = str(item.get("memory_key", "")).strip()
+        action = str(item.get("action", "UPSERT")).strip().upper()
+        text = str(item.get("text", "")).strip()
+        if memory_key not in ALLOWED_MEMORY_KEYS or action not in {"UPSERT", "DELETE"}:
+            continue
+        if action == "UPSERT" and not 2 <= len(text) <= 300:
+            continue
+        if action == "UPSERT" and _TRANSACTION_FACT.search(text):
+            continue
+        by_key[memory_key] = MemoryCandidate(
+            memory_key=memory_key,
+            text=text if action == "UPSERT" else "",
+            action=action,
+        )
+    return list(by_key.values())
