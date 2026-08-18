@@ -123,6 +123,7 @@ class Mem0MemoryStore:
         self, *, user_id: str, candidates: Sequence[MemoryCandidate]
     ) -> list[MemoryMutation]:
         mutations: list[MemoryMutation] = []
+        changed = False
         with self._lock:
             for candidate in candidates:
                 existing = self.list(
@@ -133,6 +134,7 @@ class Mem0MemoryStore:
                     try:
                         for record in existing:
                             self._memory.delete(record.id)
+                            changed = True
                             mutations.append(
                                 MemoryMutation(
                                     id=record.id,
@@ -174,6 +176,7 @@ class Mem0MemoryStore:
                                 text=candidate.text,
                                 metadata=metadata,
                             )
+                            changed = True
                             mutations.append(
                                 MemoryMutation(
                                     id=primary.id,
@@ -183,6 +186,7 @@ class Mem0MemoryStore:
                             )
                         for duplicate in existing[1:]:
                             self._memory.delete(duplicate.id)
+                            changed = True
                         continue
 
                     result = self._memory.add(
@@ -196,6 +200,7 @@ class Mem0MemoryStore:
                         raise MemoryUnavailableError(
                             "Mem0 did not return a created memory"
                         )
+                    changed = True
                     mutations.append(
                         MemoryMutation(
                             id=str(created[0]["id"]),
@@ -209,6 +214,8 @@ class Mem0MemoryStore:
                     raise MemoryUnavailableError(
                         "Long-term memory write failed"
                     ) from exc
+            if changed:
+                self._refresh_index()
         return mutations
 
     def delete(self, *, user_id: str, memory_id: str) -> None:
@@ -222,8 +229,17 @@ class Mem0MemoryStore:
             raise MemoryOwnershipError("Memory does not belong to this user")
         try:
             self._memory.delete(memory_id)
+            self._refresh_index()
         except Exception as exc:
             raise MemoryUnavailableError("Long-term memory deletion failed") from exc
+
+    def _refresh_index(self) -> None:
+        try:
+            self._client.indices.refresh(index=self.settings.elasticsearch_index)
+        except Exception as exc:
+            raise MemoryUnavailableError(
+                "Long-term memory index refresh failed"
+            ) from exc
 
     def _ensure_index(self) -> None:
         try:

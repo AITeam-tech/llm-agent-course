@@ -112,6 +112,13 @@ class FakeMem0:
 
 
 class FakeClient:
+    def __init__(self) -> None:
+        self.indices = SimpleNamespace(refresh=self._refresh)
+        self.refreshed_indices = []
+
+    def _refresh(self, *, index):
+        self.refreshed_indices.append(index)
+
     def info(self):
         return {"version": {"number": "8.17.0"}}
 
@@ -138,7 +145,13 @@ def test_search_uses_mem0_vector_adapter_without_keyword_search(tmp_path: Path):
 
 def test_apply_candidates_updates_existing_memory_key(tmp_path: Path):
     memory = FakeMem0()
-    store = _store(tmp_path, memory)
+    client = FakeClient()
+    store = Mem0MemoryStore(
+        _settings(tmp_path),
+        client=client,
+        memory=memory,
+        initialize_index=False,
+    )
 
     events = store.apply_candidates(
         user_id="user-1",
@@ -153,6 +166,7 @@ def test_apply_candidates_updates_existing_memory_key(tmp_path: Path):
     assert events[0].event == "UPDATE"
     assert events[0].id == "mem-1"
     assert memory.updated[0][1] == "用户喜欢白色衣服"
+    assert client.refreshed_indices == ["long-term-memory-v1"]
 
 
 def test_delete_action_removes_matching_memory_key(tmp_path: Path):

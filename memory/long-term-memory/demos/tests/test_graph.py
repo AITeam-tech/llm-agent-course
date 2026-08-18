@@ -90,3 +90,16 @@ def test_memory_failures_are_reported_as_degraded_without_losing_answer():
 
     assert result["answer"] == "已收到"
     assert result["memory_status"] == "read_degraded"
+
+
+def test_memory_write_failures_are_reported_as_degraded_without_losing_answer():
+    memory = FakeMemoryBackend()
+    memory.fail_write = True
+
+    result = _chat(memory).chat(
+        user_id="user-1", thread_id="a", message="我喜欢黑色衣服"
+    )
+
+    assert result["answer"] == "已收到"
+    assert result["memory_status"] == "write_degraded"
+    assert result["memory_events"] == []

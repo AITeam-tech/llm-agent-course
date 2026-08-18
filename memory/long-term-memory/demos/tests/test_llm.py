@@ -24,3 +24,13 @@ def test_candidate_parser_rejects_transaction_facts():
     )
 
     assert result == []
+
+
+def test_candidate_parser_accepts_single_character_size():
+    result = _parse_candidates(
+        '{"memories":[{"memory_key":"preference.clothing.size",'
+        '"action":"UPSERT","text":"L"}]}'
+    )
+
+    assert len(result) == 1
+    assert result[0].text == "L"

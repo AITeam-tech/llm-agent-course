@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 from threading import Lock
 from typing import Any
@@ -12,6 +13,8 @@ from .llm import AgentModel
 from .memory import MemoryBackend, MemoryUnavailableError
 from .models import MemoryMutation, MemoryRecord, MemoryStatus
 from .tools import TeachingOrderTool
+
+logger = logging.getLogger(__name__)
 
 
 class LongTermMemoryState(MessagesState):
@@ -116,6 +119,7 @@ class LongTermMemoryChat:
             )
         # 模型、Embedding 或存储故障都不能吞掉已经生成的客服回复。
         except Exception:  # noqa: BLE001
+            logger.exception("Long-term memory write degraded")
             return {"memory_status": "write_degraded", "memory_events": []}
 
         current_status = state.get("memory_status", "no_change")

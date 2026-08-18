@@ -132,7 +132,7 @@ def _parse_candidates(raw: str) -> list[MemoryCandidate]:
         text = str(item.get("text", "")).strip()
         if memory_key not in ALLOWED_MEMORY_KEYS or action not in {"UPSERT", "DELETE"}:
             continue
-        if action == "UPSERT" and not 2 <= len(text) <= 300:
+        if action == "UPSERT" and not 1 <= len(text) <= 300:
             continue
         if action == "UPSERT" and _TRANSACTION_FACT.search(text):
             continue
