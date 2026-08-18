@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from types import SimpleNamespace
+from datetime import UTC, datetime
 
 import pytest
 from mem0.configs.base import MemoryConfig
@@ -209,6 +210,28 @@ def test_memory_text_keeps_complete_user_sentence():
         )
         == "用户通常穿 XL 码"
     )
+
+
+def test_new_memory_stores_observation_evidence(tmp_path: Path):
+    memory = FakeMem0()
+    store = _store(tmp_path, memory)
+    observed_at = datetime(2026, 8, 18, 12, 0, tzinfo=UTC)
+
+    store.apply_candidates(
+        user_id="user-1",
+        candidates=[
+            MemoryCandidate(
+                memory_key="preference.clothing.size",
+                text="L",
+            )
+        ],
+        source_thread_id="session-a",
+        observed_at=observed_at,
+    )
+
+    metadata = memory.items["mem-new"]["metadata"]
+    assert metadata["source_thread_id"] == "session-a"
+    assert metadata["observed_at"] == "2026-08-18T12:00:00+00:00"
 
 
 def test_delete_action_removes_matching_memory_key(tmp_path: Path):

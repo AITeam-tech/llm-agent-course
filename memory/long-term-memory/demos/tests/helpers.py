@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from dataclasses import replace
+from datetime import datetime
 
 from langchain_core.messages import BaseMessage
 
@@ -42,7 +43,12 @@ class FakeMemoryBackend:
         return values
 
     def apply_candidates(
-        self, *, user_id: str, candidates: Sequence[MemoryCandidate]
+        self,
+        *,
+        user_id: str,
+        candidates: Sequence[MemoryCandidate],
+        source_thread_id: str | None = None,
+        observed_at: datetime | None = None,
     ) -> list[MemoryMutation]:
         if self.fail_write:
             raise RuntimeError("write unavailable")
@@ -63,7 +69,12 @@ class FakeMemoryBackend:
                         MemoryMutation(existing.id, candidate.memory_key, "NOOP")
                     )
                 else:
-                    bucket[candidate.memory_key] = replace(existing, text=candidate.text)
+                    bucket[candidate.memory_key] = replace(
+                        existing,
+                        text=candidate.text,
+                        source_thread_id=source_thread_id,
+                        observed_at=observed_at.isoformat() if observed_at else None,
+                    )
                     events.append(
                         MemoryMutation(existing.id, candidate.memory_key, "UPDATE")
                     )
@@ -73,6 +84,8 @@ class FakeMemoryBackend:
                     id=f"mem-{self._sequence}",
                     text=candidate.text,
                     memory_key=candidate.memory_key,
+                    source_thread_id=source_thread_id,
+                    observed_at=observed_at.isoformat() if observed_at else None,
                 )
                 bucket[candidate.memory_key] = record
                 events.append(MemoryMutation(record.id, candidate.memory_key, "ADD"))

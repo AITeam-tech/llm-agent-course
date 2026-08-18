@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from threading import Lock
 from typing import Any
 
@@ -19,6 +20,7 @@ logger = logging.getLogger(__name__)
 
 class LongTermMemoryState(MessagesState):
     user_id: str
+    thread_id: str
     current_message: str
     recalled_memories: list[dict[str, Any]]
     business_result: str | None
@@ -66,6 +68,7 @@ class LongTermMemoryChat:
                 {
                     "messages": [{"role": "user", "content": message}],
                     "user_id": user_id,
+                    "thread_id": thread_id,
                     "current_message": message,
                     "recalled_memories": [],
                     "business_result": None,
@@ -115,7 +118,10 @@ class LongTermMemoryChat:
                 state["current_message"], state["answer"]
             )
             mutations = self._memory.apply_candidates(
-                user_id=state["user_id"], candidates=candidates
+                user_id=state["user_id"],
+                candidates=candidates,
+                source_thread_id=state["thread_id"],
+                observed_at=datetime.now(UTC),
             )
         # 模型、Embedding 或存储故障都不能吞掉已经生成的客服回复。
         except Exception:  # noqa: BLE001

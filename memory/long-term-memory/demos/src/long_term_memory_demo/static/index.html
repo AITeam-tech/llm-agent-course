@@ -255,7 +255,14 @@
           text.textContent = memory.text;
           const time = document.createElement("div");
           time.className = "memory-time";
-          time.textContent = memory.updated_at ? `更新于 ${new Date(memory.updated_at).toLocaleString()}` : "";
+          if (memory.observed_at) {
+            const source = memory.source_thread_id ? ` · ${memory.source_thread_id}` : "";
+            time.textContent = `表达于 ${new Date(memory.observed_at).toLocaleString()}${source}`;
+          } else if (memory.created_at) {
+            time.textContent = `首次保存于 ${new Date(memory.created_at).toLocaleString()} · 原始表达时间未记录`;
+          } else {
+            time.textContent = "未记录时间证据";
+          }
           item.append(row, text, time);
           list.appendChild(item);
         });

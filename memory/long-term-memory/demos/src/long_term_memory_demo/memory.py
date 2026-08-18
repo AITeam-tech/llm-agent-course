@@ -40,7 +40,12 @@ class MemoryBackend(Protocol):
     ) -> list[MemoryRecord]: ...
 
     def apply_candidates(
-        self, *, user_id: str, candidates: Sequence[MemoryCandidate]
+        self,
+        *,
+        user_id: str,
+        candidates: Sequence[MemoryCandidate],
+        source_thread_id: str | None = None,
+        observed_at: datetime | None = None,
     ) -> list[MemoryMutation]: ...
 
     def delete(self, *, user_id: str, memory_id: str) -> None: ...
@@ -127,7 +132,12 @@ class Mem0MemoryStore:
         return [record for record in records if not _is_expired(record.expires_at)]
 
     def apply_candidates(
-        self, *, user_id: str, candidates: Sequence[MemoryCandidate]
+        self,
+        *,
+        user_id: str,
+        candidates: Sequence[MemoryCandidate],
+        source_thread_id: str | None = None,
+        observed_at: datetime | None = None,
     ) -> list[MemoryMutation]:
         mutations: list[MemoryMutation] = []
         changed = False
@@ -163,6 +173,10 @@ class Mem0MemoryStore:
                     "memory_key": candidate.memory_key,
                     "expires_at": expires_at,
                 }
+                if source_thread_id:
+                    metadata["source_thread_id"] = source_thread_id
+                if observed_at:
+                    metadata["observed_at"] = observed_at.astimezone(UTC).isoformat()
                 memory_text = _normalize_memory_text(
                     candidate.memory_key, candidate.text
                 )
@@ -281,6 +295,19 @@ class Mem0MemoryStore:
                 f"{self.settings.elasticsearch_index} vector dims={actual_dimensions}, "
                 f"expected {self.settings.embedding_dimensions}"
             )
+        try:
+            self._client.indices.put_mapping(
+                index=self.settings.elasticsearch_index,
+                properties={
+                    "metadata": {
+                        "properties": _metadata_properties(),
+                    }
+                },
+            )
+        except Exception as exc:
+            raise MemoryUnavailableError(
+                "Elasticsearch metadata mapping update failed"
+            ) from exc
 
     def _mem0_config(self) -> dict[str, Any]:
         parsed = urlsplit(self.settings.elasticsearch_url)
@@ -377,6 +404,8 @@ class Mem0MemoryStore:
             created_at=payload.get("created_at"),
             updated_at=payload.get("updated_at"),
             expires_at=payload.get("expires_at"),
+            observed_at=payload.get("observed_at"),
+            source_thread_id=payload.get("source_thread_id"),
         )
 
     @staticmethod
@@ -390,6 +419,8 @@ class Mem0MemoryStore:
             created_at=item.get("created_at"),
             updated_at=item.get("updated_at"),
             expires_at=metadata.get("expires_at"),
+            observed_at=metadata.get("observed_at"),
+            source_thread_id=metadata.get("source_thread_id"),
         )
 
 
@@ -406,16 +437,22 @@ def _index_mappings(dimensions: int) -> dict[str, Any]:
             "metadata": {
                 "type": "object",
                 "dynamic": False,
-                "properties": {
-                    "data": {"type": "text"},
-                    "user_id": {"type": "keyword"},
-                    "memory_key": {"type": "keyword"},
-                    "created_at": {"type": "date"},
-                    "updated_at": {"type": "date"},
-                    "expires_at": {"type": "date"},
-                },
+                "properties": _metadata_properties(),
             },
         },
+    }
+
+
+def _metadata_properties() -> dict[str, Any]:
+    return {
+        "data": {"type": "text"},
+        "user_id": {"type": "keyword"},
+        "memory_key": {"type": "keyword"},
+        "created_at": {"type": "date"},
+        "updated_at": {"type": "date"},
+        "expires_at": {"type": "date"},
+        "observed_at": {"type": "date"},
+        "source_thread_id": {"type": "keyword"},
     }
 
 

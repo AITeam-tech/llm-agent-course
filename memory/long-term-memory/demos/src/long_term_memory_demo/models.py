@@ -26,6 +26,8 @@ class MemoryRecord:
     created_at: str | None = None
     updated_at: str | None = None
     expires_at: str | None = None
+    observed_at: str | None = None
+    source_thread_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -49,6 +51,8 @@ class MemoryView(BaseModel):
     created_at: str | None = None
     updated_at: str | None = None
     expires_at: str | None = None
+    observed_at: str | None = None
+    source_thread_id: str | None = None
 
     @classmethod
     def from_record(cls, record: MemoryRecord) -> MemoryView:

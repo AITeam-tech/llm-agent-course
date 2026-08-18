@@ -3,7 +3,9 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from typing import Any, Protocol
+from zoneinfo import ZoneInfo
 
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
@@ -52,16 +54,16 @@ class QwenAgentModel:
         memories: Sequence[MemoryRecord],
         business_result: str | None,
     ) -> str:
-        memory_context = (
-            "\n".join(f"- [{item.memory_key}] {item.text}" for item in memories)
-            or "- 无相关长期记忆"
-        )
+        memory_context = _memory_context(memories)
         business_context = business_result or "未调用业务系统"
         system = SystemMessage(
             content=(
                 "你是电商客服。回答要简洁、准确。长期记忆只能用于理解用户偏好，"
                 "不能作为订单、支付、库存、物流或退款状态的事实来源。涉及交易状态时，"
-                "只能依据下方业务系统结果；没有结果时必须说明无法确认。\n\n"
+                "只能依据下方业务系统结果；没有结果时必须说明无法确认。"
+                "当用户询问何时表达过某项偏好时，只能依据记忆证据中的‘用户表达时间’；"
+                "如果只有‘记忆首次保存时间’，必须明确它不等于原始表达时间，禁止根据"
+                "消息顺序猜测‘上一条消息’或编造时间。\n\n"
                 f"长期记忆：\n{memory_context}\n\n"
                 f"业务系统结果：\n{business_context}"
             )
@@ -95,6 +97,37 @@ class QwenAgentModel:
             ]
         )
         return _parse_candidates(_message_text(response.content))
+
+
+def _memory_context(memories: Sequence[MemoryRecord]) -> str:
+    if not memories:
+        return "- 无相关长期记忆"
+    lines = []
+    for item in memories:
+        evidence = []
+        if item.observed_at:
+            evidence.append(f"用户表达时间={_format_evidence_time(item.observed_at)}")
+        elif item.created_at:
+            evidence.append(
+                f"记忆首次保存时间={_format_evidence_time(item.created_at)}"
+                "（不等于原始表达时间）"
+            )
+        if item.source_thread_id:
+            evidence.append(f"来源会话={item.source_thread_id}")
+        suffix = f"；证据：{'；'.join(evidence)}" if evidence else "；无时间证据"
+        lines.append(f"- [{item.memory_key}] {item.text}{suffix}")
+    return "\n".join(lines)
+
+
+def _format_evidence_time(value: str) -> str:
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return value
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    local = parsed.astimezone(ZoneInfo("Asia/Shanghai"))
+    return local.strftime("%Y年%m月%d日 %H:%M:%S（北京时间）")
 
 
 def _message_text(content: Any) -> str:

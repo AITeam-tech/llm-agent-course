@@ -36,6 +36,21 @@ def test_new_thread_recalls_same_users_memory_and_isolates_other_users():
     assert isolated["recalled_memories"] == []
 
 
+def test_memory_write_records_observation_thread_and_time():
+    memory = FakeMemoryBackend()
+    conversation = _chat(memory)
+
+    conversation.chat(
+        user_id="user-1",
+        thread_id="session-a",
+        message="我喜欢黑色衣服",
+    )
+
+    record = memory.list(user_id="user-1")[0]
+    assert record.source_thread_id == "session-a"
+    assert record.observed_at is not None
+
+
 def test_conflict_updates_same_memory_key():
     memory = FakeMemoryBackend()
     conversation = _chat(memory)
