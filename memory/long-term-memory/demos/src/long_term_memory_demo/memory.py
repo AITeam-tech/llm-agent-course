@@ -1,3 +1,5 @@
+"""长期记忆存储层：封装 Mem0、Embedding 和 Elasticsearch 的边界。"""
+
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -33,6 +35,8 @@ class MemoryOwnershipError(PermissionError):
 
 
 class MemoryBackend(Protocol):
+    """图编排层依赖的最小存储接口，便于测试时替换为内存实现。"""
+
     def search(self, query: str, *, user_id: str) -> list[MemoryRecord]: ...
 
     def list(
@@ -54,7 +58,11 @@ class MemoryBackend(Protocol):
 
 
 class Mem0MemoryStore:
-    """Mem0 CRUD backed by one Elasticsearch KNN index."""
+    """使用单个 Elasticsearch KNN 索引实现 Mem0 长期记忆 CRUD。
+
+    Mem0 负责生成向量、构造记忆文档和维护内部历史；本类负责业务允许的
+    memory_key、用户隔离、冲突更新、过期过滤、证据 metadata 和异常语义。
+    """
 
     def __init__(
         self,
@@ -65,7 +73,11 @@ class Mem0MemoryStore:
         initialize_index: bool = True,
     ) -> None:
         self.settings = settings
+        # 同一用户的同一 memory_key 必须按“读取旧值 -> 决定变更 -> 写入”执行。
+        # RLock 保证进程内并发请求不会同时创建两条相同类别的记忆。
         self._lock = RLock()
+        # 直接 ES client 用于索引初始化、健康检查和 refresh；实际向量 CRUD
+        # 仍通过下方 Mem0 实例完成，避免维护两套文档格式。
         self._client = client or Elasticsearch(
             settings.elasticsearch_url,
             basic_auth=(
@@ -80,11 +92,14 @@ class Mem0MemoryStore:
         if initialize_index:
             self._ensure_index()
         if memory is None:
+            # Mem0 的 SQLite history 仅是框架运行历史，不是业务长期记忆数据。
             settings.memory_history_db.parent.mkdir(parents=True, exist_ok=True)
             memory = Memory.from_config(self._mem0_config())
         self._memory = memory
 
     def health(self) -> dict[str, str]:
+        """验证 ES 连通性，并返回实际服务端版本。"""
+
         try:
             info = self._client.info()
         except Exception as exc:
@@ -93,7 +108,10 @@ class Mem0MemoryStore:
         return {"status": "ok", "version": version}
 
     def search(self, query: str, *, user_id: str) -> list[MemoryRecord]:
+        """执行用户隔离的向量召回，再应用分数、过期和数量限制。"""
+
         try:
+            # 使用与写入相同的 Mem0 embedder，确保查询向量的维度和语义空间一致。
             vector = self._memory.embedding_model.embed(query, "search")
             results = self._memory.vector_store.search(
                 query=query,
@@ -104,6 +122,8 @@ class Mem0MemoryStore:
         except Exception as exc:
             raise MemoryUnavailableError("Long-term memory search failed") from exc
 
+        # ES KNN 先取较大的候选集合，再由应用阈值筛选，最后截取真正交给 LLM
+        # 的 top_k。这样可独立调节 ANN 候选规模和 Prompt 中的记忆数量。
         records = [self._record_from_output(item) for item in results]
         active = [
             record
@@ -117,10 +137,14 @@ class Mem0MemoryStore:
     def list(
         self, *, user_id: str, memory_key: str | None = None
     ) -> list[MemoryRecord]:
+        """按用户列出有效记忆，可选精确限定一个 memory_key。"""
+
         filters = {"user_id": user_id}
         if memory_key:
             filters["memory_key"] = memory_key
         try:
+            # show_expired=True 让 Mem0 不先做自己的生命周期判断；应用统一使用
+            # expires_at 过滤，避免不同版本的 expiration 字段语义不一致。
             result = self._memory.get_all(
                 filters=filters,
                 top_k=100,
@@ -139,15 +163,25 @@ class Mem0MemoryStore:
         source_thread_id: str | None = None,
         observed_at: datetime | None = None,
     ) -> list[MemoryMutation]:
+        """原子化应用一组候选，并返回 ADD/UPDATE/DELETE/NOOP 事件。
+
+        每个用户的每个 memory_key 最终只保留一条记录。只有真实内容变化才更新
+        observed_at；相同内容的 NOOP 不会把一次普通查询误记为新的偏好表达。
+        """
+
         mutations: list[MemoryMutation] = []
         changed = False
         with self._lock:
             for candidate in candidates:
+                # memory_key 是冲突更新键。用户把尺码从 L 改成 M 时更新原 ID，
+                # 而不是增加第二条互相矛盾的尺码记忆。
                 existing = self.list(
                     user_id=user_id,
                     memory_key=candidate.memory_key,
                 )
                 if candidate.action == "DELETE":
+                    # 删除动作按类别清理全部历史重复项。即使旧版本曾产生重复数据，
+                    # 用户的一次明确删除也应让该类别彻底消失。
                     try:
                         for record in existing:
                             self._memory.delete(record.id)
@@ -169,6 +203,8 @@ class Mem0MemoryStore:
                     if candidate.expires_at
                     else None
                 )
+                # observed_at/source_thread_id 是用户表达的来源证据；created_at 和
+                # updated_at 由 Mem0 生成，只描述存储文档本身的生命周期。
                 metadata: dict[str, Any] = {
                     "memory_key": candidate.memory_key,
                     "expires_at": expires_at,
@@ -177,6 +213,8 @@ class Mem0MemoryStore:
                     metadata["source_thread_id"] = source_thread_id
                 if observed_at:
                     metadata["observed_at"] = observed_at.astimezone(UTC).isoformat()
+                # 不能只向量化“L”或“蓝色”这类短值。补充类别语义后，“我的尺码”
+                # 与“用户的服装尺码偏好是 L 码”才能获得稳定的相似度。
                 memory_text = _normalize_memory_text(
                     candidate.memory_key, candidate.text
                 )
@@ -187,6 +225,8 @@ class Mem0MemoryStore:
                             primary.text == memory_text
                             and primary.expires_at == expires_at
                         ):
+                            # 内容未变化时保留原 observed_at，防止候选提取器从
+                            # “我的尺码？”这类查询中重复抽取并篡改真实证据时间。
                             mutations.append(
                                 MemoryMutation(
                                     id=primary.id,
@@ -209,6 +249,7 @@ class Mem0MemoryStore:
                                 )
                             )
                         for duplicate in existing[1:]:
+                            # 兼容清理由旧版本或并发写入遗留的重复记录。
                             self._memory.delete(duplicate.id)
                             changed = True
                         continue
@@ -217,6 +258,8 @@ class Mem0MemoryStore:
                         memory_text,
                         user_id=user_id,
                         metadata=metadata,
+                        # 候选已经经过应用白名单和交易事实过滤。关闭 Mem0 infer，
+                        # 避免框架再次从文本隐式提取实体或写入业务状态。
                         infer=False,
                     )
                     created = result.get("results", [])
@@ -239,10 +282,14 @@ class Mem0MemoryStore:
                         "Long-term memory write failed"
                     ) from exc
             if changed:
+                # ES 默认近实时可见。显式 refresh 提供本 Demo 所需的 read-after-write，
+                # 否则聊天接口返回后页面立即 GET 可能短暂显示 0 条记忆。
                 self._refresh_index()
         return mutations
 
     def delete(self, *, user_id: str, memory_id: str) -> None:
+        """按 ID 删除记忆，并在删除前验证文档所有者。"""
+
         try:
             memory = self._memory.get(memory_id)
         except Exception as exc:
@@ -258,6 +305,8 @@ class Mem0MemoryStore:
             raise MemoryUnavailableError("Long-term memory deletion failed") from exc
 
     def _refresh_index(self) -> None:
+        """让本轮写入立即可被后续列表和向量查询看见。"""
+
         try:
             self._client.indices.refresh(index=self.settings.elasticsearch_index)
         except Exception as exc:
@@ -266,6 +315,8 @@ class Mem0MemoryStore:
             ) from exc
 
     def _ensure_index(self) -> None:
+        """创建或校验索引，并以兼容方式补充新增 metadata 映射。"""
+
         try:
             exists = bool(
                 self._client.indices.exists(index=self.settings.elasticsearch_index)
@@ -290,12 +341,15 @@ class Mem0MemoryStore:
             raise MemoryUnavailableError(
                 "Elasticsearch index initialization failed"
             ) from exc
+        # dense_vector 维度无法原地修改。模型维度变化时必须换新索引并重建向量，
+        # 不能让 ES 在第一次写入时才以难理解的维度错误失败。
         if actual_dimensions != self.settings.embedding_dimensions:
             raise ConfigurationError(
                 f"{self.settings.elasticsearch_index} vector dims={actual_dimensions}, "
                 f"expected {self.settings.embedding_dimensions}"
             )
         try:
+            # metadata 可以向现有索引增量添加字段，因此每次启动都幂等补齐映射。
             self._client.indices.put_mapping(
                 index=self.settings.elasticsearch_index,
                 properties={
@@ -310,6 +364,8 @@ class Mem0MemoryStore:
             ) from exc
 
     def _mem0_config(self) -> dict[str, Any]:
+        """生成 Mem0 配置，并强制其复用项目预创建的 ES 索引。"""
+
         parsed = urlsplit(self.settings.elasticsearch_url)
         if parsed.scheme not in {"http", "https"} or not parsed.hostname:
             raise ConfigurationError("ELASTICSEARCH_URL must be an HTTP(S) URL")
@@ -360,11 +416,14 @@ class Mem0MemoryStore:
         top_k: int,
         filters: dict[str, Any] | None,
     ) -> dict[str, Any]:
+        """构造带用户/类别隔离和过期约束的 ES KNN 查询。"""
+
         filter_clauses = []
         for key, value in (filters or {}).items():
             if key not in {"user_id", "memory_key"}:
                 raise ValueError(f"Unsupported memory filter: {key}")
             filter_clauses.append({"term": {f"metadata.{key}": value}})
+        # expires_at 缺失表示长期有效；存在时只允许尚未到期的记录参加 ANN。
         filter_clauses.append(
             {
                 "bool": {
@@ -395,6 +454,8 @@ class Mem0MemoryStore:
 
     @staticmethod
     def _record_from_output(item: Any) -> MemoryRecord:
+        """把 Mem0 vector_store.search 的 OutputData 转成领域对象。"""
+
         payload = item.payload or {}
         return MemoryRecord(
             id=str(item.id),
@@ -410,6 +471,8 @@ class Mem0MemoryStore:
 
     @staticmethod
     def _record_from_dict(item: dict[str, Any]) -> MemoryRecord:
+        """把 Mem0 get/get_all 的字典格式转成同一个领域对象。"""
+
         metadata = item.get("metadata") or {}
         return MemoryRecord(
             id=str(item.get("id", "")),
@@ -425,6 +488,8 @@ class Mem0MemoryStore:
 
 
 def _index_mappings(dimensions: int) -> dict[str, Any]:
+    """定义受控 ES mapping；dynamic=False 防止任意模型字段污染索引。"""
+
     return {
         "dynamic": False,
         "properties": {
@@ -444,6 +509,8 @@ def _index_mappings(dimensions: int) -> dict[str, Any]:
 
 
 def _metadata_properties() -> dict[str, Any]:
+    """集中维护新建索引和存量索引升级共用的 metadata 字段。"""
+
     return {
         "data": {"type": "text"},
         "user_id": {"type": "keyword"},
@@ -457,6 +524,8 @@ def _metadata_properties() -> dict[str, Any]:
 
 
 def _normalize_memory_text(memory_key: str, text: str) -> str:
+    """把短偏好值扩写为适合向量检索、同时可直接展示的完整句子。"""
+
     value = " ".join(text.split())
     if value.startswith("我"):
         value = "用户" + value[1:]
@@ -469,6 +538,8 @@ def _normalize_memory_text(memory_key: str, text: str) -> str:
 
 
 def _is_expired(value: str | None) -> bool:
+    """判断 ISO 时间是否过期；非法时间按已过期处理，避免脏数据被召回。"""
+
     if not value:
         return False
     try:

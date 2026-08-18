@@ -1,3 +1,5 @@
+"""LangGraph 对话编排：串联召回、业务查询、回答生成和记忆写回。"""
+
 from __future__ import annotations
 
 import logging
@@ -19,6 +21,12 @@ logger = logging.getLogger(__name__)
 
 
 class LongTermMemoryState(MessagesState):
+    """一次图执行中流转的状态。
+
+    ``messages`` 由 ``MessagesState`` 提供并通过 PostgresSaver 按 thread 保存；
+    其余字段只描述当前轮的身份、外部查询结果和长期记忆处理结果。
+    """
+
     user_id: str
     thread_id: str
     current_message: str
@@ -30,6 +38,13 @@ class LongTermMemoryState(MessagesState):
 
 
 class LongTermMemoryChat:
+    """电商客服对话入口。
+
+    PostgreSQL checkpointer 保存同一 thread 内的短期消息历史；MemoryBackend
+    只保存跨 thread 复用的稳定偏好。两类状态刻意分开，避免把完整对话历史
+    当成长记忆永久保存。
+    """
+
     def __init__(
         self,
         *,
@@ -43,6 +58,8 @@ class LongTermMemoryChat:
         self._order_tool = order_tool or TeachingOrderTool()
         self._invoke_lock = Lock()
 
+        # 节点顺序体现数据依赖：先取长期偏好和业务事实，再生成回答，最后才从
+        # 本轮用户原话中提取候选。写回失败不会影响已经生成的客服回答。
         builder = StateGraph(LongTermMemoryState)
         builder.add_node("recall_memory", self._recall_memory)
         builder.add_node("query_business", self._query_business)
@@ -62,7 +79,13 @@ class LongTermMemoryChat:
         thread_id: str,
         message: str,
     ) -> dict[str, Any]:
+        """执行一轮对话，并返回适合 API 层序列化的领域对象。"""
+
+        # checkpointer 的 thread_id 同时包含 user_id，防止两个用户使用相同前端
+        # Thread ID 时共享短期消息历史。对外仍返回用户输入的原始 thread_id。
         config = {"configurable": {"thread_id": f"{user_id}:{thread_id}"}}
+        # 当前 Demo 使用同步图和同一个 PostgresSaver 连接。串行 invoke 可以避免
+        # 多个请求并发操作同一连接及同一 thread checkpoint。
         with self._invoke_lock:
             result = self.graph.invoke(
                 {
@@ -90,6 +113,10 @@ class LongTermMemoryChat:
         }
 
     def _recall_memory(self, state: LongTermMemoryState) -> dict[str, Any]:
+        """按当前问题做向量召回；召回故障时进入可观测的降级状态。"""
+
+        # 订单、退款、物流等交易事实只能来自业务系统。此处直接跳过长期记忆，
+        # 既减少无关向量查询，也避免偏好文本被误用为实时交易状态。
         if self._order_tool.query(state["current_message"]) is not None:
             return {"recalled_memories": [], "memory_status": "no_change"}
         try:
@@ -101,9 +128,13 @@ class LongTermMemoryChat:
         return {"recalled_memories": [item.__dict__ for item in memories]}
 
     def _query_business(self, state: LongTermMemoryState) -> dict[str, Any]:
+        """查询教学业务工具；无匹配订单问题时返回 None。"""
+
         return {"business_result": self._order_tool.query(state["current_message"])}
 
     def _generate_answer(self, state: LongTermMemoryState) -> dict[str, Any]:
+        """把短期消息、召回偏好和业务事实一起交给回答模型。"""
+
         memories = [MemoryRecord(**item) for item in state.get("recalled_memories", [])]
         answer = self._model.reply(
             _base_messages(state["messages"]),
@@ -113,10 +144,15 @@ class LongTermMemoryChat:
         return {"answer": answer, "messages": [AIMessage(content=answer)]}
 
     def _write_memory(self, state: LongTermMemoryState) -> dict[str, Any]:
+        """从本轮表达提取候选，并执行去重、更新或删除。"""
+
         try:
             candidates = self._model.extract_candidates(
                 state["current_message"], state["answer"]
             )
+            # observed_at 表示应用实际观察到用户表达的时间，source_thread_id
+            # 表示证据来自哪个会话。它们与 Mem0 自动生成的 created_at 不同：
+            # created_at 只是文档首次落库时间，不能冒充用户表达时间。
             mutations = self._memory.apply_candidates(
                 user_id=state["user_id"],
                 candidates=candidates,
@@ -128,6 +164,8 @@ class LongTermMemoryChat:
             logger.exception("Long-term memory write degraded")
             return {"memory_status": "write_degraded", "memory_events": []}
 
+        # 召回降级优先保留，避免后续写入成功把本轮曾发生的读取故障覆盖掉。
+        # NOOP 只是确认已有值相同，不应在页面上显示成“记忆已更新”。
         current_status = state.get("memory_status", "no_change")
         if current_status == "read_degraded":
             status: MemoryStatus = "read_degraded"
@@ -142,4 +180,6 @@ class LongTermMemoryChat:
 
 
 def _base_messages(messages: Sequence[Any]) -> list[BaseMessage]:
+    """过滤 LangGraph 状态中的非消息对象，保持模型输入类型稳定。"""
+
     return [message for message in messages if isinstance(message, BaseMessage)]

@@ -1,3 +1,5 @@
+"""FastAPI 入口：管理服务生命周期，并暴露聊天和记忆 CRUD API。"""
+
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
@@ -40,9 +42,13 @@ class AppServices:
 
 @contextmanager
 def open_services() -> Iterator[AppServices]:
+    """按应用生命周期创建并释放真实外部依赖。"""
+
     settings = Settings.from_env()
     memory = Mem0MemoryStore(settings)
     model = QwenAgentModel(settings)
+    # PostgresSaver 的连接由 context manager 持有到 FastAPI shutdown；不能在
+    # 初始化函数返回前关闭，否则后续 graph.invoke 无法读写 checkpoint。
     with PostgresSaver.from_conn_string(
         settings.postgres_connection_string
     ) as checkpointer:
@@ -65,6 +71,8 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        # 所有请求共享同一组服务对象。测试通过 service_factory 注入 Fake，
+        # 因而无需连接真实 Qwen、PostgreSQL 或 Elasticsearch。
         with factory() as services:
             app.state.services = services
             yield

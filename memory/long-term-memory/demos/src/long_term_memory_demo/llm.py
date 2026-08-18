@@ -1,3 +1,5 @@
+"""回答生成与长期记忆候选提取使用的 Qwen 模型适配层。"""
+
 from __future__ import annotations
 
 import json
@@ -26,6 +28,8 @@ _TRANSACTION_FACT = re.compile(
 
 
 class AgentModel(Protocol):
+    """图编排层所需的模型能力，测试可用确定性 Fake 实现替换。"""
+
     def reply(
         self,
         messages: Sequence[BaseMessage],
@@ -39,6 +43,8 @@ class AgentModel(Protocol):
 
 
 class QwenAgentModel:
+    """复用一个 OpenAI-compatible Qwen client 完成回答和候选提取。"""
+
     def __init__(self, settings: Settings) -> None:
         self._model = ChatOpenAI(
             api_key=settings.llm_api_key,
@@ -54,8 +60,12 @@ class QwenAgentModel:
         memories: Sequence[MemoryRecord],
         business_result: str | None,
     ) -> str:
+        """生成客服回答，并在 SystemMessage 中明确不同事实来源的权限。"""
+
         memory_context = _memory_context(memories)
         business_context = business_result or "未调用业务系统"
+        # Prompt 将长期偏好和实时业务结果分区展示。模型可以用偏好做个性化，
+        # 但订单/支付/物流等事实只能引用业务工具结果，不能从记忆或对话猜测。
         system = SystemMessage(
             content=(
                 "你是电商客服。回答要简洁、准确。长期记忆只能用于理解用户偏好，"
@@ -68,12 +78,18 @@ class QwenAgentModel:
                 f"业务系统结果：\n{business_context}"
             )
         )
+        # 限制短期消息窗口，避免一个超长 thread 让 Prompt 无限增长；完整历史仍由
+        # PostgresSaver 保存，需要时可以采用摘要等更精细的压缩策略。
         response = self._model.invoke([system, *list(messages)[-20:]])
         return _message_text(response.content)
 
     def extract_candidates(
         self, user_message: str, assistant_answer: str
     ) -> list[MemoryCandidate]:
+        """从本轮用户表达中提取受白名单约束的长期偏好候选。"""
+
+        # 这是“生成候选”而不是直接写库。模型输出随后还会经过 JSON 解析、
+        # memory_key/action 白名单、文本长度和交易事实正则等确定性校验。
         allowed = "\n".join(
             f"- {key}: {description}"
             for key, description in ALLOWED_MEMORY_KEYS.items()
@@ -100,11 +116,15 @@ class QwenAgentModel:
 
 
 def _memory_context(memories: Sequence[MemoryRecord]) -> str:
+    """把召回结果格式化成带来源证据的、模型可读的文本块。"""
+
     if not memories:
         return "- 无相关长期记忆"
     lines = []
     for item in memories:
         evidence = []
+        # observed_at 是用户表达时间，证据等级高于 created_at。旧数据缺少
+        # observed_at 时只能披露首次保存时间，并明确二者不能等同。
         if item.observed_at:
             evidence.append(f"用户表达时间={_format_evidence_time(item.observed_at)}")
         elif item.created_at:
@@ -120,6 +140,8 @@ def _memory_context(memories: Sequence[MemoryRecord]) -> str:
 
 
 def _format_evidence_time(value: str) -> str:
+    """把 ES 中的 ISO 时间确定性转换为中文界面使用的北京时间。"""
+
     try:
         parsed = datetime.fromisoformat(value)
     except ValueError:
@@ -131,6 +153,8 @@ def _format_evidence_time(value: str) -> str:
 
 
 def _message_text(content: Any) -> str:
+    """兼容 OpenAI-compatible API 返回纯字符串或分块 content 的情况。"""
+
     if isinstance(content, str):
         return content.strip()
     if isinstance(content, list):
@@ -145,6 +169,9 @@ def _message_text(content: Any) -> str:
 
 
 def _parse_candidates(raw: str) -> list[MemoryCandidate]:
+    """把不可信的模型文本解析为去重后的安全候选列表。"""
+
+    # 部分模型即使被要求只返回 JSON，仍可能包一层 Markdown code fence。
     cleaned = raw.strip()
     if cleaned.startswith("```"):
         cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned)
@@ -157,6 +184,8 @@ def _parse_candidates(raw: str) -> list[MemoryCandidate]:
     if not isinstance(values, list):
         return []
 
+    # 同一轮对同一 memory_key 只保留最后一个动作，避免一次模型输出对同一类别
+    # 连续 ADD/DELETE 造成顺序依赖。真正的冲突更新由存储层按 memory_key 完成。
     by_key: dict[str, MemoryCandidate] = {}
     for item in values:
         if not isinstance(item, dict):
@@ -168,6 +197,7 @@ def _parse_candidates(raw: str) -> list[MemoryCandidate]:
             continue
         if action == "UPSERT" and not 1 <= len(text) <= 300:
             continue
+        # 即使模型违反 Prompt，也在应用层硬性拒绝订单、退款等业务状态进入记忆。
         if action == "UPSERT" and _TRANSACTION_FACT.search(text):
             continue
         by_key[memory_key] = MemoryCandidate(
