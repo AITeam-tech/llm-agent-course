@@ -55,6 +55,18 @@ def test_conflict_updates_same_memory_key():
     assert result["memory_events"][0].event == "UPDATE"
 
 
+def test_repeated_preference_is_reported_as_no_change():
+    memory = FakeMemoryBackend()
+    conversation = _chat(memory)
+    conversation.chat(user_id="user-1", thread_id="a", message="我平时穿 L 码")
+
+    result = conversation.chat(
+        user_id="user-1", thread_id="b", message="我还是穿 L 码"
+    )
+
+    assert result["memory_status"] == "no_change"
+
+
 def test_natural_language_delete_removes_delivery_preference():
     memory = FakeMemoryBackend()
     conversation = _chat(memory)

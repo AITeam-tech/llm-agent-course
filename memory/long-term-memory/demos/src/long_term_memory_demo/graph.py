@@ -125,7 +125,7 @@ class LongTermMemoryChat:
         current_status = state.get("memory_status", "no_change")
         if current_status == "read_degraded":
             status: MemoryStatus = "read_degraded"
-        elif mutations:
+        elif any(item.event != "NOOP" for item in mutations):
             status = "written"
         else:
             status = "no_change"

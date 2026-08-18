@@ -81,7 +81,8 @@ class QwenAgentModel:
             f"{allowed}\n\n"
             "禁止保存订单、支付、退款、物流、库存状态，禁止保存客服回复中的推测，"
             "禁止根据客服回复反推用户偏好。用户明确要求删除某项偏好时，action 返回 DELETE；"
-            "新增或更正偏好时 action 返回 UPSERT。没有候选时返回空数组。"
+            "新增或更正偏好时 action 返回 UPSERT。text 使用包含偏好类别的完整句子，"
+            "例如‘用户的服装尺码偏好是 L 码’，不能只返回‘L’。没有候选时返回空数组。"
             "只返回 JSON，格式为："
             '{"memories":[{"memory_key":"...","action":"UPSERT|DELETE",'
             '"text":"UPSERT 时填写用户偏好，DELETE 时为空"}]}。\n\n'

@@ -12,6 +12,13 @@ from mem0 import Memory
 from .config import ConfigurationError, Settings
 from .models import MemoryCandidate, MemoryMutation, MemoryRecord
 
+_MEMORY_TEXT_TEMPLATES = {
+    "preference.clothing.color": "用户的服装颜色偏好是{value}",
+    "preference.clothing.size": "用户的服装尺码偏好是 {value}",
+    "preference.delivery.method": "用户的配送或取件偏好是{value}",
+    "preference.food.spicy": "用户的辣味偏好是{value}",
+}
+
 
 class MemoryUnavailableError(RuntimeError):
     pass
@@ -156,11 +163,14 @@ class Mem0MemoryStore:
                     "memory_key": candidate.memory_key,
                     "expires_at": expires_at,
                 }
+                memory_text = _normalize_memory_text(
+                    candidate.memory_key, candidate.text
+                )
                 try:
                     if existing:
                         primary = existing[0]
                         if (
-                            primary.text == candidate.text
+                            primary.text == memory_text
                             and primary.expires_at == expires_at
                         ):
                             mutations.append(
@@ -173,7 +183,7 @@ class Mem0MemoryStore:
                         else:
                             self._memory.update(
                                 primary.id,
-                                text=candidate.text,
+                                text=memory_text,
                                 metadata=metadata,
                             )
                             changed = True
@@ -190,7 +200,7 @@ class Mem0MemoryStore:
                         continue
 
                     result = self._memory.add(
-                        candidate.text,
+                        memory_text,
                         user_id=user_id,
                         metadata=metadata,
                         infer=False,
@@ -407,6 +417,18 @@ def _index_mappings(dimensions: int) -> dict[str, Any]:
             },
         },
     }
+
+
+def _normalize_memory_text(memory_key: str, text: str) -> str:
+    value = " ".join(text.split())
+    if value.startswith("我"):
+        value = "用户" + value[1:]
+    if value.startswith("用户"):
+        return value
+    if memory_key == "preference.clothing.size" and not value.endswith("码"):
+        value = f"{value} 码"
+    template = _MEMORY_TEXT_TEMPLATES.get(memory_key)
+    return template.format(value=value) if template else value
 
 
 def _is_expired(value: str | None) -> bool:

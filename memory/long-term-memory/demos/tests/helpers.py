@@ -58,10 +58,15 @@ class FakeMemoryBackend:
                     )
                 continue
             if existing:
-                bucket[candidate.memory_key] = replace(existing, text=candidate.text)
-                events.append(
-                    MemoryMutation(existing.id, candidate.memory_key, "UPDATE")
-                )
+                if existing.text == candidate.text:
+                    events.append(
+                        MemoryMutation(existing.id, candidate.memory_key, "NOOP")
+                    )
+                else:
+                    bucket[candidate.memory_key] = replace(existing, text=candidate.text)
+                    events.append(
+                        MemoryMutation(existing.id, candidate.memory_key, "UPDATE")
+                    )
             else:
                 self._sequence += 1
                 record = MemoryRecord(

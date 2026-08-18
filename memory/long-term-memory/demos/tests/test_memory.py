@@ -7,7 +7,11 @@ import pytest
 from mem0.configs.base import MemoryConfig
 
 from long_term_memory_demo.config import Settings
-from long_term_memory_demo.memory import Mem0MemoryStore, MemoryOwnershipError
+from long_term_memory_demo.memory import (
+    Mem0MemoryStore,
+    MemoryOwnershipError,
+    _normalize_memory_text,
+)
 from long_term_memory_demo.models import MemoryCandidate
 
 
@@ -167,6 +171,44 @@ def test_apply_candidates_updates_existing_memory_key(tmp_path: Path):
     assert events[0].id == "mem-1"
     assert memory.updated[0][1] == "用户喜欢白色衣服"
     assert client.refreshed_indices == ["long-term-memory-v1"]
+
+
+@pytest.mark.parametrize(
+    ("memory_key", "raw_text", "expected"),
+    [
+        (
+            "preference.clothing.color",
+            "蓝色",
+            "用户的服装颜色偏好是蓝色",
+        ),
+        (
+            "preference.clothing.size",
+            "L",
+            "用户的服装尺码偏好是 L 码",
+        ),
+        (
+            "preference.delivery.method",
+            "菜鸟驿站",
+            "用户的配送或取件偏好是菜鸟驿站",
+        ),
+        (
+            "preference.food.spicy",
+            "不吃辣",
+            "用户的辣味偏好是不吃辣",
+        ),
+    ],
+)
+def test_memory_text_includes_category_context(memory_key, raw_text, expected):
+    assert _normalize_memory_text(memory_key, raw_text) == expected
+
+
+def test_memory_text_keeps_complete_user_sentence():
+    assert (
+        _normalize_memory_text(
+            "preference.clothing.size", "用户通常穿 XL 码"
+        )
+        == "用户通常穿 XL 码"
+    )
 
 
 def test_delete_action_removes_matching_memory_key(tmp_path: Path):
