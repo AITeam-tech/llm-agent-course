@@ -1,5 +1,7 @@
 # Agent 短期记忆 Demos
 
+整体架构、会话与数据设计、接口契约、验收场景及生产化建议见 [技术方案设计](TECHNICAL_DESIGN.md)。
+
 每个 Demo 都有独立的 `server.py`、后端入口、页面和固定端口，可以单独启动：
 
 1. [Demo 01｜没有记忆的客服](src/short_memory_demos/demo01_stateless_chat/server.py)：每次只向模型发送当前消息。
