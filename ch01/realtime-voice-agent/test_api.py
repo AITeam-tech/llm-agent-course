@@ -4,6 +4,7 @@ import asyncio
 import os
 import struct
 import sys
+import time
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -11,7 +12,7 @@ from fastapi.testclient import TestClient
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
-from aliyun_speech import MockASR, MockTTS
+from aliyun_speech import MockASR, MockTTS, NLSConfig, NLSCredential
 from qwen_llm import MockLLM
 from server import app
 
@@ -28,6 +29,15 @@ async def test_mock_turn() -> None:
     assert answer and transcript in answer
     audio = await MockTTS().synthesize(answer)
     assert audio and len(audio[0]) > 100
+
+    credential = NLSCredential(NLSConfig("app", "id", "secret"))
+    calls = []
+    credential._create_token = lambda: calls.append(True) or {
+        "Token": {"Id": "signed-token", "ExpireTime": int(time.time()) + 3600}
+    }
+    assert await credential.token() == "signed-token"
+    assert await credential.token() == "signed-token"
+    assert len(calls) == 1
 
 
 def test_http_and_websocket() -> None:

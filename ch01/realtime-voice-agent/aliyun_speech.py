@@ -11,7 +11,8 @@ import uuid
 from dataclasses import dataclass
 from typing import Any
 
-import httpx
+from aliyunsdkcore.client import AcsClient
+from aliyunsdkcore.request import CommonRequest
 import websockets
 
 
@@ -24,8 +25,9 @@ class NLSConfig:
     app_key: str
     access_key_id: str
     access_key_secret: str
+    region_id: str = "cn-shanghai"
     gateway_url: str = "wss://nls-gateway-cn-shanghai.aliyuncs.com/ws/v1"
-    token_url: str = "https://nls-meta.cn-shanghai.aliyuncs.com/pop/2018-05-18/tokens"
+    token_domain: str = "nls-meta.cn-shanghai.aliyuncs.com"
     tts_voice: str = "siyue"
     tts_sample_rate: int = 24000
 
@@ -45,22 +47,28 @@ class NLSCredential:
         async with self._lock:
             if self._token and time.time() < self._expires_at:
                 return self._token
-            async with httpx.AsyncClient(timeout=15) as client:
-                response = await client.get(
-                    self.config.token_url,
-                    params={
-                        "AccessKeyId": self.config.access_key_id,
-                        "AccessKeySecret": self.config.access_key_secret,
-                    },
-                )
-                response.raise_for_status()
-            body = response.json()
+            body = await asyncio.to_thread(self._create_token)
             token = body.get("Token", {}).get("Id")
             if not token:
                 raise AliyunSpeechError(f"NLS token response did not contain Token.Id: {body}")
             self._token = token
-            self._expires_at = time.time() + 23 * 60 * 60
+            provider_expiry = float(body.get("Token", {}).get("ExpireTime") or 0)
+            self._expires_at = provider_expiry - 300 if provider_expiry else time.time() + 23 * 60 * 60
             return token
+
+    def _create_token(self) -> dict[str, Any]:
+        client = AcsClient(
+            self.config.access_key_id,
+            self.config.access_key_secret,
+            self.config.region_id,
+        )
+        request = CommonRequest()
+        request.set_method("POST")
+        request.set_domain(self.config.token_domain)
+        request.set_version("2019-02-28")
+        request.set_action_name("CreateToken")
+        response = client.do_action_with_exception(request)
+        return json.loads(response.decode("utf-8"))
 
 
 def _header(name: str, task_id: str, app_key: str) -> dict[str, str]:
@@ -234,11 +242,12 @@ def nls_config_from_env() -> NLSConfig:
         app_key=os.getenv("NLS_APP_KEY", ""),
         access_key_id=os.getenv("ALIYUN_ACCESS_KEY_ID", ""),
         access_key_secret=os.getenv("ALIYUN_ACCESS_KEY_SECRET", ""),
+        region_id=os.getenv("NLS_REGION_ID", "cn-shanghai"),
         gateway_url=os.getenv(
             "NLS_GATEWAY_URL", "wss://nls-gateway-cn-shanghai.aliyuncs.com/ws/v1"
         ),
-        token_url=os.getenv(
-            "NLS_TOKEN_URL", "https://nls-meta.cn-shanghai.aliyuncs.com/pop/2018-05-18/tokens"
+        token_domain=os.getenv(
+            "NLS_TOKEN_DOMAIN", "nls-meta.cn-shanghai.aliyuncs.com"
         ),
         tts_voice=os.getenv("TTS_VOICE", "siyue"),
         tts_sample_rate=int(os.getenv("TTS_SAMPLE_RATE", "24000")),
