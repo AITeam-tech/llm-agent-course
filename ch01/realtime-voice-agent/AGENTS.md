@@ -2,7 +2,7 @@
 
 ## 项目说明
 
-这是 Chapter 1 的实时语音对话示例。`server.py` 提供浏览器页面与 `/ws` WebSocket，并通过 `qwen_realtime.py` 转发音频到 Qwen Realtime。
+这是 Chapter 1 的实时语音对话示例。`server.py` 提供浏览器页面与 `/ws` WebSocket，按“阿里云 NLS ASR -> 百炼 Qwen -> 阿里云 NLS TTS”完成一轮按键式语音对话。
 
 ## 本地启动
 
@@ -16,13 +16,13 @@ cp .env.example .env
 python server.py
 ```
 
-在 `.env` 中填写有效的 `DASHSCOPE_API_KEY`，然后打开 `http://127.0.0.1:8000` 并授权浏览器使用麦克风。端口冲突时，在 `.env` 中设置 `SERVER_PORT` 后重启。
+首次可将 `.env` 中的 `DEMO_MODE` 设为 `true`，无需云凭据即可验证浏览器、WebSocket、状态机和音频播放。使用真实服务时填写 NLS 的 `ALIYUN_ACCESS_KEY_ID`、`ALIYUN_ACCESS_KEY_SECRET`、`NLS_APP_KEY`，以及百炼的 `DASHSCOPE_API_KEY`。然后打开 `http://127.0.0.1:8000` 并授权浏览器使用麦克风。端口冲突时，在 `.env` 中设置 `SERVER_PORT` 后重启。
 
-真实 `.env` 只保留在本机，不能读取后输出、提交或复制到测试、日志、文档和聊天记录。可提交的仅是 `.env.example`。可选项包括 `QWEN_MODEL`、`QWEN_VOICE`、`QWEN_BASE_URL` 与 `SERVER_PORT`。
+真实 `.env` 只保留在本机，不能读取后输出、提交或复制到测试、日志、文档和聊天记录。可提交的仅是 `.env.example`。可选项包括 `QWEN_MODEL`、`QWEN_BASE_URL`、`TTS_VOICE`、`TTS_SAMPLE_RATE` 与 `SERVER_PORT`。
 
 ## 验证与修改
 
-- `python test_api.py` 会访问外部 Qwen Realtime API，需要真实本机配置，且可能产生费用。
+- `python test_api.py` 是本地协议冒烟测试，默认使用 `DEMO_MODE=true`，不会访问外部服务。
 - 基础启动验证为运行 `python server.py` 后确认首页可访问。
-- 保持当前 PCM 音频格式和 WebSocket 消息协议；修改前后端交互时必须同步更新 `static/index.html`、`server.py` 和 `qwen_realtime.py`。
+- 保持浏览器上传 16 kHz 单声道 PCM、TTS 返回 24 kHz PCM 和 WebSocket 消息协议；修改前后端交互时必须同步更新 `static/index.html`、`server.py`、`aliyun_speech.py` 和 `qwen_llm.py`。
 - 不得将 API Key、录音、会话转录或可识别用户的信息加入源码、夹具、测试输出或文档。

@@ -1,147 +1,203 @@
-import json
+from __future__ import annotations
+
 import asyncio
-import os
-import base64
+import json
 import logging
+import os
+import uuid
+from pathlib import Path
+from typing import Any
+
 from dotenv import load_dotenv
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 import uvicorn
 
-from qwen_realtime import QwenRealtimeClient
+from aliyun_speech import AliyunASR, AliyunTTS, MockASR, MockTTS, NLSCredential, nls_config_from_env
+from qwen_llm import MockLLM, QwenChatClient, llm_config_from_env
+
 
 load_dotenv()
-logging.basicConfig(level=logging.INFO, format='%(asctime)s [%(levelname)s] %(message)s')
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="Qwen 语音对话 Demo")
-app.mount("/static", StaticFiles(directory="static"), name="static")
+BASE_DIR = Path(__file__).resolve().parent
+app = FastAPI(title="阿里云智能语音机器人 MVP")
+app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
+
+
+def _demo_mode() -> bool:
+    return os.getenv("DEMO_MODE", "false").lower() in {"1", "true", "yes", "on"}
+
+
+def build_services() -> tuple[Any, Any, Any, str]:
+    if _demo_mode():
+        return MockASR(), MockLLM(), MockTTS(), "demo"
+
+    nls = nls_config_from_env()
+    llm = llm_config_from_env()
+    missing = [
+        name
+        for name, value in {
+            "ALIYUN_ACCESS_KEY_ID": nls.access_key_id,
+            "ALIYUN_ACCESS_KEY_SECRET": nls.access_key_secret,
+            "NLS_APP_KEY": nls.app_key,
+            "DASHSCOPE_API_KEY": llm["api_key"],
+        }.items()
+        if not value
+    ]
+    if missing:
+        raise RuntimeError("缺少环境变量: " + ", ".join(missing))
+    credential = NLSCredential(nls)
+    return (
+        AliyunASR(nls, credential),
+        QwenChatClient(
+            api_key=llm["api_key"],
+            model=llm["model"],
+            base_url=llm["base_url"],
+            system_prompt=os.getenv(
+                "SYSTEM_PROMPT", "你是一个中文智能语音助手，请简短、自然、准确地回答。"
+            ),
+        ),
+        AliyunTTS(nls, credential),
+        "aliyun",
+    )
 
 
 @app.get("/")
-async def index():
-    return FileResponse("static/index.html")
+async def index() -> FileResponse:
+    return FileResponse(BASE_DIR / "static" / "index.html")
+
+
+@app.get("/health")
+async def health() -> dict[str, str]:
+    return {"status": "ok", "mode": "demo" if _demo_mode() else "aliyun"}
 
 
 @app.websocket("/ws")
-async def websocket_endpoint(ws: WebSocket):
+async def websocket_endpoint(ws: WebSocket) -> None:
     await ws.accept()
-    logger.info("Browser WS connected")
+    send_lock = asyncio.Lock()
+    audio_buffer = bytearray()
+    history: list[dict[str, str]] = []
+    processing_task: asyncio.Task[None] | None = None
+    turn_number = 0
 
-    api_key = os.getenv("DASHSCOPE_API_KEY")
-    model = os.getenv("QWEN_MODEL", "qwen-audio-3.0-realtime-flash")
-    voice = os.getenv("QWEN_VOICE", "longanqian")
-    base_url = os.getenv("QWEN_BASE_URL", "wss://dashscope.aliyuncs.com/api-ws/v1/realtime")
+    async def send_json(message: dict[str, Any]) -> None:
+        async with send_lock:
+            await ws.send_text(json.dumps(message, ensure_ascii=False))
 
-    if not api_key:
-        await ws.send_text(json.dumps({"type": "error", "message": "请在 .env 中配置 DASHSCOPE_API_KEY"}))
-        await ws.close()
-        return
-
-    qwen = None
-    recv_task = None
-    forward_task = None
+    async def send_audio(data: bytes) -> None:
+        async with send_lock:
+            await ws.send_bytes(data)
 
     try:
-        qwen = QwenRealtimeClient(api_key=api_key, base_url=base_url, model=model, voice=voice,
-                                  instructions="你是智能对话助手，请用中文简短自然地回答。")
-        await qwen.connect()
-        logger.info("Qwen API connected")
-        await ws.send_text(json.dumps({"type": "ready", "message": "已连接 Qwen Realtime API"}))
-
-        # Forward Qwen events -> browser
-        async def recv_events():
-            try:
-                async for event in qwen.receive_events():
-                    t = event.get("type")
-                    logger.info(f"Qwen event: {t}")
-
-                    if t == "response.audio.delta":
-                        audio_bytes = base64.b64decode(event["delta"])
-                        logger.info(f"Audio to browser: {len(audio_bytes)} bytes")
-                        await ws.send_bytes(audio_bytes)
-
-                    elif t == "conversation.item.input_audio_transcription.completed":
-                        transcript = event.get("transcript", "")
-                        logger.info(f"User transcript: '{transcript}'")
-                        await ws.send_text(json.dumps({"type": "user_transcript", "text": transcript}))
-
-                    elif t == "response.audio_transcript.delta":
-                        delta = event.get("delta", "")
-                        await ws.send_text(json.dumps({"type": "ai_transcript_delta", "text": delta}))
-
-                    elif t == "response.audio_transcript.done":
-                        transcript = event.get("transcript", "")
-                        logger.info(f"AI transcript: '{transcript}'")
-                        await ws.send_text(json.dumps({"type": "ai_transcript", "text": transcript}))
-
-                    elif t == "response.done":
-                        logger.info("Response done")
-
-                    elif t == "error":
-                        err_msg = event.get("error", {}).get("message", "未知错误")
-                        logger.error(f"Qwen error: {err_msg}")
-                        await ws.send_text(json.dumps({"type": "error", "message": err_msg}))
-
-                    elif t in ("session.created", "session.updated", "response.created",
-                               "response.output_item.added", "conversation.item.created",
-                               "response.content_part.added", "response.audio.done",
-                               "response.content_part.done", "response.output_item.done",
-                               "input_audio_buffer.committed"):
-                        pass
-                    else:
-                        logger.info(f"Unhandled event: {t}")
-            except Exception as e:
-                logger.warning(f"recv_events ended: {e}")
-
-        # Single receive loop: dispatch browser messages by type
-        async def receive_browser():
-            try:
-                while True:
-                    message = await ws.receive()
-                    if message["type"] == "websocket.receive":
-                        if "text" in message:
-                            data = json.loads(message["text"])
-                            msg_type = data.get("type")
-                            logger.info(f"Browser text: {msg_type}")
-                            if msg_type == "commit" and qwen and qwen.ws:
-                                logger.info("Commit + response.create")
-                                await qwen.commit_and_response()
-                            elif msg_type == "ping":
-                                await ws.send_text(json.dumps({"type": "pong"}))
-                        elif "bytes" in message:
-                            audio_data = message["bytes"]
-                            logger.info(f"Browser audio: {len(audio_data)} bytes")
-                            if qwen and qwen.ws:
-                                await qwen.send_audio(audio_data)
-                    elif message["type"] == "websocket.disconnect":
-                        break
-            except Exception as e:
-                logger.warning(f"receive_browser ended: {e}")
-
-        recv_task = asyncio.create_task(recv_events())
-        forward_task = asyncio.create_task(receive_browser())
-        await asyncio.gather(recv_task, forward_task)
-
-    except WebSocketDisconnect:
-        logger.info("Browser WS disconnected")
-    except Exception as e:
-        logger.error(f"Error: {e}")
         try:
-            await ws.send_text(json.dumps({"type": "error", "message": str(e)}))
-        except Exception:
-            pass
+            asr, llm, tts, provider = build_services()
+        except RuntimeError as exc:
+            await send_json({"type": "error", "message": str(exc)})
+            await ws.close(code=1011)
+            return
+
+        await send_json(
+            {
+                "type": "ready",
+                "provider": provider,
+                "message": "演示模式已就绪" if provider == "demo" else "阿里云语音服务已就绪",
+            }
+        )
+
+        async def process_turn(turn_id: str, pcm: bytes) -> None:
+            nonlocal history
+            try:
+                await send_json({"type": "turn.started", "turn_id": turn_id})
+                transcript = (await asr.transcribe(pcm)).strip()
+                if not transcript:
+                    await send_json({"type": "error", "message": "没有识别到清晰语音"})
+                    return
+                await send_json({"type": "asr.final", "turn_id": turn_id, "text": transcript})
+
+                messages = [*history, {"role": "user", "content": transcript}]
+                answer_parts: list[str] = []
+                async for delta in llm.stream_reply(messages):
+                    answer_parts.append(delta)
+                    await send_json({"type": "assistant.delta", "turn_id": turn_id, "text": delta})
+                answer = "".join(answer_parts).strip()
+                if not answer:
+                    answer = "我暂时没有生成回答，请再试一次。"
+
+                await send_json({"type": "assistant.text", "turn_id": turn_id, "text": answer})
+                for audio_chunk in await tts.synthesize(answer):
+                    await send_audio(audio_chunk)
+                await send_json({"type": "assistant.done", "turn_id": turn_id})
+                history.extend(
+                    [
+                        {"role": "user", "content": transcript},
+                        {"role": "assistant", "content": answer},
+                    ]
+                )
+            except asyncio.CancelledError:
+                await send_json({"type": "turn.cancelled", "turn_id": turn_id})
+                raise
+            except Exception as exc:
+                logger.exception("turn %s failed", turn_id)
+                await send_json({"type": "error", "turn_id": turn_id, "message": str(exc)})
+
+        while True:
+            message = await ws.receive()
+            if message["type"] == "websocket.disconnect":
+                break
+            if message.get("bytes") is not None:
+                audio_buffer.extend(message["bytes"])
+                continue
+            if message.get("text") is None:
+                continue
+
+            data = json.loads(message["text"])
+            message_type = data.get("type")
+            if message_type == "start":
+                audio_buffer.clear()
+                await send_json({"type": "recording.started"})
+            elif message_type == "commit":
+                if processing_task and not processing_task.done():
+                    await send_json({"type": "error", "message": "上一轮回答还没有结束"})
+                    continue
+                if len(audio_buffer) < 320:
+                    await send_json({"type": "error", "message": "录音太短，请按住按钮说一句话"})
+                    continue
+                turn_number += 1
+                turn_id = f"turn_{turn_number}_{uuid.uuid4().hex[:6]}"
+                pcm = bytes(audio_buffer)
+                audio_buffer.clear()
+                processing_task = asyncio.create_task(process_turn(turn_id, pcm))
+            elif message_type == "interrupt":
+                if processing_task and not processing_task.done():
+                    processing_task.cancel()
+                    await asyncio.gather(processing_task, return_exceptions=True)
+                    processing_task = None
+                await send_json({"type": "interrupted"})
+            elif message_type == "clear":
+                history.clear()
+                audio_buffer.clear()
+                await send_json({"type": "cleared"})
+            elif message_type == "ping":
+                await send_json({"type": "pong"})
+    except WebSocketDisconnect:
+        pass
+    except Exception:
+        logger.exception("websocket session failed")
     finally:
-        if recv_task:
-            recv_task.cancel()
-        if forward_task:
-            forward_task.cancel()
-        if qwen:
-            await qwen.close()
-        logger.info("Session cleaned up")
+        if processing_task and not processing_task.done():
+            processing_task.cancel()
+            await asyncio.gather(processing_task, return_exceptions=True)
+        logger.info("voice session closed")
 
 
 if __name__ == "__main__":
-    port = int(os.getenv("SERVER_PORT", "8000"))
-    uvicorn.run(app, host="0.0.0.0", port=port, log_level="info")
+    uvicorn.run(
+        app,
+        host="0.0.0.0",
+        port=int(os.getenv("SERVER_PORT", "8000")),
+        log_level="info",
+    )
