@@ -48,6 +48,10 @@ def test_http_and_websocket() -> None:
         with client.websocket_connect("/ws") as ws:
             ready = ws.receive_json()
             assert ready["type"] == "ready"
+            assert ready["voice"] == "siyue"
+            assert {option["id"] for option in ready["voice_options"]} >= {"siyue", "sicheng"}
+            ws.send_json({"type": "voice.update", "voice": "sicheng"})
+            assert ws.receive_json() == {"type": "voice.updated", "voice": "sicheng"}
             ws.send_json({"type": "start"})
             ws.receive_json()
             ws.send_bytes(b"\x00\x00" * 800)

@@ -20,6 +20,13 @@ class AliyunSpeechError(RuntimeError):
     """Raised when an NLS request cannot be completed."""
 
 
+TTS_VOICE_OPTIONS: tuple[dict[str, str], ...] = (
+    {"id": "siyue", "label": "思悦", "description": "温柔女声"},
+    {"id": "sicheng", "label": "思诚", "description": "沉稳男声"},
+    {"id": "sijia", "label": "思佳", "description": "清晰女声"},
+)
+
+
 @dataclass(frozen=True)
 class NLSConfig:
     app_key: str
@@ -158,7 +165,7 @@ class AliyunTTS:
         self.config = config
         self.credential = credential
 
-    async def synthesize(self, text: str) -> list[bytes]:
+    async def synthesize(self, text: str, *, voice: str | None = None) -> list[bytes]:
         if not text.strip():
             return []
         token = await self.credential.token()
@@ -172,7 +179,7 @@ class AliyunTTS:
                         {
                             "header": _header("StartSynthesis", task_id, self.config.app_key),
                             "payload": {
-                                "voice": self.config.tts_voice,
+                                "voice": voice or self.config.tts_voice,
                                 "format": "pcm",
                                 "sample_rate": self.config.tts_sample_rate,
                                 "volume": 50,
@@ -224,15 +231,17 @@ class MockASR:
 class MockTTS:
     """Generate a short audible tone so the local demo has a real audio loop."""
 
-    async def synthesize(self, text: str) -> list[bytes]:
+    async def synthesize(self, text: str, *, voice: str | None = None) -> list[bytes]:
         await asyncio.sleep(0.15)
         sample_rate = 24000
         duration = min(1.2, max(0.35, len(text) * 0.018))
         samples = int(sample_rate * duration)
+        frequencies = {"siyue": 520, "sicheng": 390, "sijia": 650}
+        frequency = frequencies.get(voice or "siyue", 520)
         pcm = bytearray()
         for index in range(samples):
             envelope = min(1.0, index / 500) * min(1.0, (samples - index) / 1500)
-            value = int(9000 * envelope * math.sin(2 * math.pi * 520 * index / sample_rate))
+            value = int(9000 * envelope * math.sin(2 * math.pi * frequency * index / sample_rate))
             pcm.extend(value.to_bytes(2, "little", signed=True))
         return [bytes(pcm)]
 

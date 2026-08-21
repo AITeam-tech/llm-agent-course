@@ -14,7 +14,15 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 import uvicorn
 
-from aliyun_speech import AliyunASR, AliyunTTS, MockASR, MockTTS, NLSCredential, nls_config_from_env
+from aliyun_speech import (
+    TTS_VOICE_OPTIONS,
+    AliyunASR,
+    AliyunTTS,
+    MockASR,
+    MockTTS,
+    NLSCredential,
+    nls_config_from_env,
+)
 from qwen_llm import MockLLM, QwenChatClient, llm_config_from_env
 
 
@@ -81,6 +89,7 @@ async def websocket_endpoint(ws: WebSocket) -> None:
     send_lock = asyncio.Lock()
     audio_buffer = bytearray()
     history: list[dict[str, str]] = []
+    current_voice = os.getenv("TTS_VOICE", "siyue")
     processing_task: asyncio.Task[None] | None = None
     turn_number = 0
 
@@ -104,11 +113,13 @@ async def websocket_endpoint(ws: WebSocket) -> None:
             {
                 "type": "ready",
                 "provider": provider,
+                "voice": current_voice,
+                "voice_options": list(TTS_VOICE_OPTIONS),
                 "message": "演示模式已就绪" if provider == "demo" else "阿里云语音服务已就绪",
             }
         )
 
-        async def process_turn(turn_id: str, pcm: bytes) -> None:
+        async def process_turn(turn_id: str, pcm: bytes, voice: str) -> None:
             nonlocal history
             try:
                 await send_json({"type": "turn.started", "turn_id": turn_id})
@@ -128,7 +139,7 @@ async def websocket_endpoint(ws: WebSocket) -> None:
                     answer = "我暂时没有生成回答，请再试一次。"
 
                 await send_json({"type": "assistant.text", "turn_id": turn_id, "text": answer})
-                for audio_chunk in await tts.synthesize(answer):
+                for audio_chunk in await tts.synthesize(answer, voice=voice):
                     await send_audio(audio_chunk)
                 await send_json({"type": "assistant.done", "turn_id": turn_id})
                 history.extend(
@@ -170,7 +181,7 @@ async def websocket_endpoint(ws: WebSocket) -> None:
                 turn_id = f"turn_{turn_number}_{uuid.uuid4().hex[:6]}"
                 pcm = bytes(audio_buffer)
                 audio_buffer.clear()
-                processing_task = asyncio.create_task(process_turn(turn_id, pcm))
+                processing_task = asyncio.create_task(process_turn(turn_id, pcm, current_voice))
             elif message_type == "interrupt":
                 if processing_task and not processing_task.done():
                     processing_task.cancel()
@@ -181,6 +192,21 @@ async def websocket_endpoint(ws: WebSocket) -> None:
                 history.clear()
                 audio_buffer.clear()
                 await send_json({"type": "cleared"})
+            elif message_type == "voice.update":
+                requested_voice = str(data.get("voice", "")).strip()
+                valid_voices = {option["id"] for option in TTS_VOICE_OPTIONS}
+                if requested_voice not in valid_voices:
+                    await send_json(
+                        {
+                            "type": "error",
+                            "code": "voice.invalid",
+                            "message": "暂不支持该音色，请重新选择",
+                            "voice_options": list(TTS_VOICE_OPTIONS),
+                        }
+                    )
+                    continue
+                current_voice = requested_voice
+                await send_json({"type": "voice.updated", "voice": current_voice})
             elif message_type == "ping":
                 await send_json({"type": "pong"})
     except WebSocketDisconnect:
