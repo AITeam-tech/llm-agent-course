@@ -24,5 +24,6 @@ python server.py
 
 - `python test_api.py` 是本地协议冒烟测试，默认使用 `DEMO_MODE=true`，不会访问外部服务。
 - 基础启动验证为运行 `python server.py` 后确认首页可访问。
+- `static/index.html` 是无构建步骤的单文件管理台；运营数据仅用于界面演示，语音体验抽屉复用 `/ws` 协议。修改页面时需要同时验证桌面和移动端布局。
 - 保持浏览器上传 16 kHz 单声道 PCM、TTS 返回 24 kHz PCM 和 WebSocket 消息协议；修改前后端交互时必须同步更新 `static/index.html`、`server.py`、`aliyun_speech.py` 和 `qwen_llm.py`。
 - 不得将 API Key、录音、会话转录或可识别用户的信息加入源码、夹具、测试输出或文档。
