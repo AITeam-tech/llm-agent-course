@@ -9,10 +9,11 @@ from voice_agent_demo.config import Settings
 class QwenChatClient:
     """OpenAI-compatible client; it only accepts and returns text."""
 
-    def __init__(self, settings: Settings) -> None:
+    def __init__(self, settings: Settings, system_prompt: str | None = None) -> None:
         from openai import OpenAI
 
         self.settings = settings
+        self.system_prompt = system_prompt or settings.system_prompt
         self._client = OpenAI(
             api_key=settings.api_key,
             base_url=settings.llm_base_url,
@@ -24,7 +25,7 @@ class QwenChatClient:
         history: Sequence[dict[str, str]],
     ) -> Iterator[str]:
         messages: list[dict[str, Any]] = [
-            {"role": "system", "content": self.settings.system_prompt},
+            {"role": "system", "content": self.system_prompt},
             *history,
             {"role": "user", "content": user_text},
         ]

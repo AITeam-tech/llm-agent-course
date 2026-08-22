@@ -5,6 +5,7 @@ import asyncio
 import base64
 import json
 import os
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +18,15 @@ from voice_agent_demo.clients.llm import QwenChatClient
 from voice_agent_demo.clients.tts import QwenTtsRealtimeClient
 from voice_agent_demo.config import Settings
 from voice_agent_demo.orchestrator import VoiceOrchestrator
+from voice_agent_demo.robots import (
+    ECOMMERCE_VOICE_ROBOT,
+    ROBOTS,
+    RobotProfile,
+    robot_to_dict,
+)
+
+
+ECOMMERCE_ROBOT_ID = ECOMMERCE_VOICE_ROBOT.id
 
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
@@ -25,16 +35,18 @@ WEB_DIR = Path(__file__).resolve().parent / "web"
 class BrowserSession:
     """Bridge one browser WebSocket to independent ASR, LLM and TTS clients."""
 
-    def __init__(self, websocket: WebSocket, settings: Settings) -> None:
+    def __init__(self, websocket: WebSocket, settings: Settings, robot: RobotProfile) -> None:
         self.websocket = websocket
         self.settings = settings
+        self.robot = robot
         self.loop = asyncio.get_running_loop()
         self.events: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
         self.closed = False
         self.asr_started = False
         self._asr_start_lock = asyncio.Lock()
+        robot_settings = replace(settings, tts_voice=robot.voice)
         self.tts = QwenTtsRealtimeClient(
-            settings,
+            robot_settings,
             on_audio=lambda audio: self.emit(
                 {
                     "type": "tts_audio",
@@ -43,7 +55,7 @@ class BrowserSession:
             ),
             on_error=lambda error: self.emit({"type": "error", "message": str(error)}),
         )
-        self.llm = QwenChatClient(settings)
+        self.llm = QwenChatClient(settings, system_prompt=robot.system_prompt)
         self.orchestrator = VoiceOrchestrator(
             self.llm,
             self.tts,
@@ -90,10 +102,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     load_dotenv()
     app = FastAPI(title="Strict Voice Agent Demo")
     app.state.settings = settings
+    app.state.robots = ROBOTS
 
     @app.get("/health")
     async def health() -> dict[str, str]:
         return {"status": "ok", "service": "strict-voice-agent-demo"}
+
+    @app.get("/api/robots")
+    async def list_robots() -> list[dict[str, object]]:
+        return [robot_to_dict(robot) for robot in app.state.robots.values()]
+
+    @app.get("/api/robots/{robot_id}")
+    async def get_robot(robot_id: str) -> dict[str, object]:
+        from fastapi import HTTPException
+
+        robot = app.state.robots.get(robot_id)
+        if robot is None:
+            raise HTTPException(status_code=404, detail="机器人不存在")
+        return robot_to_dict(robot)
 
     @app.websocket("/ws")
     async def websocket_endpoint(websocket: WebSocket) -> None:
@@ -109,12 +135,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         try:
             active_settings = app.state.settings or Settings.from_env()
-            session = BrowserSession(websocket, active_settings)
+            robot_id = websocket.query_params.get("robot_id", ECOMMERCE_ROBOT_ID)
+            robot = app.state.robots.get(robot_id)
+            if robot is None:
+                await websocket.send_json({"type": "error", "message": "机器人不存在"})
+                await websocket.close(code=1008)
+                return
+            session = BrowserSession(websocket, active_settings, robot)
             sender = asyncio.create_task(send_events())
             await session.start()
             await websocket.send_json(
                 {
                     "type": "ready",
+                    "robot": robot_to_dict(robot),
                     "audio": {
                         "input_sample_rate": active_settings.asr_sample_rate,
                         "output_sample_rate": active_settings.tts_sample_rate,

@@ -19,6 +19,7 @@ const messages = $("messages");
 const emptyState = $("empty-state");
 const textForm = $("text-form");
 const textInput = $("text-input");
+const robotId = "ecommerce-voice-customer-service";
 
 function setStatus(text, kind = "") {
   statusText.textContent = text;
@@ -137,6 +138,18 @@ function handleEvent(event) {
     setStatus("已连接", "ready");
     micButton.disabled = false;
     micHint.textContent = "点击开始说话，或使用下方文字输入。";
+    if (event.robot) {
+      $("robot-name").textContent = event.robot.name;
+      $("robot-category").textContent = `${event.robot.category} · 在线`;
+      $("robot-description").textContent = event.robot.description;
+      $("capability-list").replaceChildren(
+        ...event.robot.capabilities.map((capability) => {
+          const tag = document.createElement("span");
+          tag.textContent = capability;
+          return tag;
+        }),
+      );
+    }
   } else if (event.type === "asr_partial") {
     setStage("asr-stage", event.text, "active");
   } else if (event.type === "user_text") {
@@ -158,7 +171,7 @@ function handleEvent(event) {
 
 function connect() {
   const scheme = location.protocol === "https:" ? "wss" : "ws";
-  state.socket = new WebSocket(`${scheme}://${location.host}/ws`);
+  state.socket = new WebSocket(`${scheme}://${location.host}/ws?robot_id=${encodeURIComponent(robotId)}`);
   state.socket.binaryType = "arraybuffer";
   state.socket.onmessage = (message) => handleEvent(JSON.parse(message.data));
   state.socket.onclose = () => {

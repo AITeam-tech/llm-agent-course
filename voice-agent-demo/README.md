@@ -12,6 +12,18 @@
 
 ## 1. 使用的阿里云能力和接口
 
+网页版默认创建机器人：**电商智能语音客服机器人**（机器人 ID：`ecommerce-voice-customer-service`）。它绑定一个电商客服角色提示词，支持商品咨询、订单查询、物流售后以及语音/文本双通道。当前 Demo 不连接真实订单数据库，机器人不会编造库存、价格、订单或物流状态。
+
+机器人接口：
+
+```text
+GET /api/robots
+GET /api/robots/{robot_id}
+WebSocket /ws?robot_id=ecommerce-voice-customer-service
+```
+
+浏览器通过文字或麦克风发送消息时，后端会使用该机器人配置调用下面三种独立能力。
+
 | 模块 | 百炼能力 | 接口 | 本项目文件 |
 | --- | --- | --- | --- |
 | ASR | Qwen-Audio-3.0-ASR-Flash-Streaming / Fun-ASR-Realtime | `wss://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/api-ws/v1/inference` | `clients/asr.py` |

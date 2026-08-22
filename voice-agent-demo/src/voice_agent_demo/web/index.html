@@ -3,28 +3,51 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>语音工作台</title>
+    <title>机器人 · 电商智能语音客服</title>
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-    <main class="shell">
-      <header class="topbar">
-        <div>
-          <p class="eyebrow">ALIBABA CLOUD / VOICE PIPELINE</p>
-          <h1>语音工作台</h1>
+    <main class="app-shell">
+      <aside class="sidebar" aria-label="主导航">
+        <div class="brand"><span class="brand-mark">✦</span><span>语音智能体</span></div>
+        <p class="nav-caption">工作区</p>
+        <button class="nav-item active" type="button"><span>▣</span>机器人<span class="nav-count">1</span></button>
+        <button class="nav-item" type="button" disabled><span>◌</span>会话记录</button>
+        <button class="nav-item" type="button" disabled><span>◈</span>数据与设置</button>
+        <div class="sidebar-divider"></div>
+        <p class="nav-caption">我的机器人</p>
+        <div class="robot-list-card active">
+          <div class="robot-avatar">电</div>
+          <div class="robot-list-copy"><strong>电商智能语音客服机器人</strong><span>ASR · LLM · TTS</span></div>
+          <span class="online-dot"></span>
         </div>
-        <div class="connection" aria-live="polite">
-          <span class="status-dot" id="status-dot"></span>
-          <span id="status-text">正在连接</span>
-        </div>
-      </header>
+        <button class="create-robot" type="button" disabled><span>＋</span>新建机器人</button>
+        <div class="sidebar-footer"><span class="footer-dot"></span>本地演示环境</div>
+      </aside>
+
+      <section class="main-area">
+        <header class="topbar">
+          <div>
+            <p class="eyebrow">机器人 / 电商客服</p>
+            <h1 id="robot-name">电商智能语音客服机器人</h1>
+          </div>
+          <div class="connection" aria-live="polite">
+            <span class="status-dot" id="status-dot"></span>
+            <span id="status-text">正在连接</span>
+          </div>
+        </header>
+
+        <section class="robot-summary" aria-label="当前机器人信息">
+          <div class="robot-summary-main"><div class="large-avatar">电</div><div><p class="summary-label">当前机器人</p><h2 id="robot-category">电商客服 · 演示版</h2><p id="robot-description">面向商品咨询、订单查询和售后沟通的多模态客服机器人。</p></div></div>
+          <div class="capability-list" id="capability-list"><span>商品咨询</span><span>订单查询</span><span>物流售后</span><span>语音与文本</span></div>
+        </section>
 
       <section class="workspace" aria-label="语音交互工作区">
         <section class="conversation-panel">
           <div class="panel-heading">
             <div>
               <p class="section-kicker">CONVERSATION</p>
-              <h2>实时对话</h2>
+              <h2>与机器人沟通</h2>
             </div>
             <button class="quiet-button" id="clear-button" type="button">清空记录</button>
           </div>
@@ -44,7 +67,7 @@
         <aside class="control-panel">
           <div>
             <p class="section-kicker">AUDIO CONTROL</p>
-            <h2>语音控制</h2>
+            <h2>交互通道</h2>
           </div>
           <button class="mic-button" id="mic-button" type="button" disabled>
             <span class="mic-icon" aria-hidden="true">●</span>
@@ -75,6 +98,7 @@
             <span>输出</span><strong>PCM / 24 kHz / mono</strong>
           </div>
         </aside>
+      </section>
       </section>
     </main>
     <script src="/app.js" type="module"></script>

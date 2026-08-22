@@ -25,3 +25,4 @@
 - LLM：百炼 OpenAI 兼容 Chat Completions。
 - TTS：Qwen-TTS-Realtime WebSocket。
 - `orchestrator.py` 只负责路由、上下文、句子切分和队列，不实现模型协议。
+- `robots.py` 保存机器人身份和业务提示词；新增机器人时必须同时提供唯一 ID、能力标签、音色和安全边界，且不得把真实订单/客户数据写入仓库。
