@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="800" viewBox="0 0 1400 800">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#0b1733"/><stop offset="1" stop-color="#142e55"/></linearGradient>
+    <linearGradient id="cyan" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#5de6ff"/><stop offset="1" stop-color="#3d91ff"/></linearGradient>
+    <filter id="shadow"><feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#000" flood-opacity=".28"/></filter>
+  </defs>
+  <rect width="1400" height="800" rx="36" fill="url(#bg)"/>
+  <text x="80" y="92" fill="#fff" font-size="46" font-weight="700" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif">ASR：机器人的耳朵</text>
+  <text x="82" y="140" fill="#a9c9e8" font-size="24" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif">先判断什么时候该听，再把声音交给文字模型</text>
+  <g filter="url(#shadow)">
+    <rect x="72" y="205" width="350" height="480" rx="30" fill="#102342" stroke="#376a9e" stroke-width="2"/>
+    <circle cx="248" cy="386" r="112" fill="#183a63" stroke="#5de6ff" stroke-width="7"/>
+    <path d="M180 370c0-47 31-83 70-83s70 36 70 83v74c0 47-31 83-70 83s-70-36-70-83z" fill="#f3b78d"/>
+    <path d="M199 373c0-28 21-52 49-52s49 24 49 52v61c0 28-21 52-49 52s-49-24-49-52z" fill="#183a63"/>
+    <path d="M313 391c42-19 70 7 70 42 0 38-29 60-70 45" fill="none" stroke="#5de6ff" stroke-width="15" stroke-linecap="round"/>
+    <path d="M334 402c22-8 35 8 35 28 0 20-15 31-35 29" fill="none" stroke="#f3b78d" stroke-width="11" stroke-linecap="round"/>
+    <circle cx="219" cy="387" r="10" fill="#081329"/><circle cx="277" cy="387" r="10" fill="#081329"/>
+    <path d="M223 452c17 14 39 14 56 0" fill="none" stroke="#081329" stroke-width="8" stroke-linecap="round"/>
+    <text x="247" y="600" text-anchor="middle" fill="#fff" font-size="34" font-weight="700" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif">听见声音</text>
+    <text x="247" y="642" text-anchor="middle" fill="#9fc4df" font-size="22" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif">麦克风 → PCM 音频帧</text>
+  </g>
+  <g transform="translate(485 250)">
+    <path d="M0 120 C55 40 90 200 145 120 S235 40 290 120 S380 200 435 120" fill="none" stroke="url(#cyan)" stroke-width="8"/>
+    <path d="M0 180 C55 100 90 260 145 180 S235 100 290 180 S380 260 435 180" fill="none" stroke="#f7c95c" stroke-width="4" opacity=".8"/>
+    <text x="217" y="300" text-anchor="middle" fill="#d7edff" font-size="26" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif">VAD 判断“这一轮说完了吗？”</text>
+  </g>
+  <g filter="url(#shadow)">
+    <rect x="965" y="205" width="360" height="480" rx="30" fill="#102342" stroke="#376a9e" stroke-width="2"/>
+    <text x="1010" y="275" fill="#5de6ff" font-size="25" font-weight="700" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif">工程上要看四个信号</text>
+    <g font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="25" fill="#fff">
+      <circle cx="1025" cy="338" r="9" fill="#5de6ff"/><text x="1050" y="347">16 kHz / PCM16</text>
+      <circle cx="1025" cy="410" r="9" fill="#f7c95c"/><text x="1050" y="419">局部转写可变</text>
+      <circle cx="1025" cy="482" r="9" fill="#5de6ff"/><text x="1050" y="491">sentence_end 才提交</text>
+      <circle cx="1025" cy="554" r="9" fill="#f7c95c"/><text x="1050" y="563">回声要被抑制</text>
+    </g>
+    <rect x="1008" y="610" width="275" height="48" rx="24" fill="#173a62"/>
+    <text x="1145" y="642" text-anchor="middle" fill="#a9eaff" font-size="21" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif">最终文本 → 交给 LLM</text>
+  </g>
+</svg>

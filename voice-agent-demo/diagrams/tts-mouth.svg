@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="800" viewBox="0 0 1400 800">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#102b28"/><stop offset="1" stop-color="#174c4b"/></linearGradient>
+    <linearGradient id="green" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#9ff7c8"/><stop offset="1" stop-color="#41c8b6"/></linearGradient>
+    <filter id="shadow"><feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#000" flood-opacity=".28"/></filter>
+  </defs>
+  <rect width="1400" height="800" rx="36" fill="url(#bg)"/>
+  <text x="80" y="92" fill="#fff" font-size="46" font-weight="700" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif">TTS：机器人的嘴巴</text>
+  <text x="82" y="140" fill="#b7eee1" font-size="24" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif">把文字变成声音，重点是及时、连续、可打断</text>
+  <g filter="url(#shadow)">
+    <rect x="72" y="220" width="355" height="420" rx="30" fill="#123c3a" stroke="#4cae9f" stroke-width="2"/>
+    <text x="115" y="290" fill="#9ff7c8" font-size="25" font-weight="700" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif">LLM 流式文字</text>
+    <rect x="112" y="332" width="275" height="155" rx="22" fill="#1c5b55"/>
+    <text x="138" y="388" fill="#fff" font-size="24" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif">我还没有接入</text>
+    <text x="138" y="430" fill="#fff" font-size="24" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif">订单查询系统。</text>
+    <text x="115" y="550" fill="#b7eee1" font-size="21" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif">按标点和长度切短句</text>
+  </g>
+  <path d="M465 420h130" stroke="#9ff7c8" stroke-width="7" stroke-linecap="round"/><path d="m570 400 32 20-32 20" fill="none" stroke="#9ff7c8" stroke-width="7"/>
+  <g filter="url(#shadow)">
+    <rect x="620" y="190" width="350" height="470" rx="175" fill="#1c5b55" stroke="#9ff7c8" stroke-width="6"/>
+    <path d="M690 410c35-75 185-75 220 0-35 75-185 75-220 0z" fill="#071f22" stroke="#9ff7c8" stroke-width="7"/>
+    <path d="M730 430c39 35 101 35 140 0" fill="none" stroke="#ff8c9d" stroke-width="14" stroke-linecap="round"/>
+    <path d="M755 318c0 0 18-30 36 0M815 318c0 0 18-30 36 0" fill="none" stroke="#9ff7c8" stroke-width="8" stroke-linecap="round"/>
+    <text x="795" y="585" text-anchor="middle" fill="#fff" font-size="34" font-weight="700" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif">首帧先开口</text>
+  </g>
+  <path d="M1010 420h115" stroke="#9ff7c8" stroke-width="7" stroke-linecap="round"/><path d="m1100 400 32 20-32 20" fill="none" stroke="#9ff7c8" stroke-width="7"/>
+  <g filter="url(#shadow)">
+    <rect x="1145" y="220" width="190" height="420" rx="30" fill="#123c3a" stroke="#4cae9f" stroke-width="2"/>
+    <text x="1240" y="285" text-anchor="middle" fill="#9ff7c8" font-size="24" font-weight="700" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif">播放验收</text>
+    <g stroke="#9ff7c8" stroke-width="6" fill="none" stroke-linecap="round">
+      <path d="M1190 360h22M1190 390h40M1190 420h58M1190 450h75M1190 480h48"/>
+    </g>
+    <text x="1175" y="545" fill="#fff" font-size="20" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif">连续</text>
+    <text x="1175" y="575" fill="#fff" font-size="20" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif">顺序</text>
+    <text x="1175" y="605" fill="#fff" font-size="20" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif">可打断</text>
+  </g>
+</svg>
