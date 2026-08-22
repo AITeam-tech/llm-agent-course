@@ -46,6 +46,7 @@ class FunAsrRealtimeClient:
             ],
             timeout=30,
         )
+        self._ws.settimeout(None)
         self._send_json(
             {
                 "header": {

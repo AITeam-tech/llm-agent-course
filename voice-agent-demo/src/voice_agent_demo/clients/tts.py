@@ -45,6 +45,7 @@ class QwenTtsRealtimeClient:
             ],
             timeout=30,
         )
+        self._ws.settimeout(None)
         self._send(
             {
                 "event_id": str(uuid.uuid4()),

@@ -219,6 +219,30 @@ $env:PYTHONPATH = "src"
 python -m voice_agent_demo.cli
 ```
 
+### 4.1 启动网页版
+
+网页端由本地 FastAPI 服务提供，API Key 只在后端读取，浏览器不会接触百炼凭据：
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m voice_agent_demo.server --host 127.0.0.1 --port 8000
+```
+
+打开[http://127.0.0.1:8000/](http://127.0.0.1:8000/)。页面提供两种交互：
+
+- 文字输入：浏览器文本 → 后端 LLM → 独立 TTS → 浏览器播放 PCM。
+- 麦克风输入：浏览器 PCM16 → 后端 Fun-ASR → 最终文本 → LLM → 独立 TTS → 浏览器播放 PCM。
+
+浏览器首次点击“开始说话”时会请求麦克风权限。ASR 会在收到第一帧麦克风音频时懒启动；只使用文字输入不会创建 ASR 任务，因此不会因无音频而超时。
+
+如果启动后端时看到 `Address already in use`，说明 8000 端口被占用，换一个端口：
+
+```powershell
+python -m voice_agent_demo.server --host 127.0.0.1 --port 8001
+```
+
+然后打开[http://127.0.0.1:8001/](http://127.0.0.1:8001/)。
+
 启动后对着默认麦克风说话。程序会显示 ASR 文本、LLM 文本，并通过系统默认扬声器播放 TTS 音频。按 `Ctrl+C` 退出。
 
 如果系统没有默认麦克风或扬声器，先执行下面命令查看设备：

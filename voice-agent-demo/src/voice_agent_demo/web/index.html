@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>语音工作台</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">ALIBABA CLOUD / VOICE PIPELINE</p>
+          <h1>语音工作台</h1>
+        </div>
+        <div class="connection" aria-live="polite">
+          <span class="status-dot" id="status-dot"></span>
+          <span id="status-text">正在连接</span>
+        </div>
+      </header>
+
+      <section class="workspace" aria-label="语音交互工作区">
+        <section class="conversation-panel">
+          <div class="panel-heading">
+            <div>
+              <p class="section-kicker">CONVERSATION</p>
+              <h2>实时对话</h2>
+            </div>
+            <button class="quiet-button" id="clear-button" type="button">清空记录</button>
+          </div>
+          <div class="messages" id="messages" aria-live="polite">
+            <div class="empty-state" id="empty-state">
+              <span class="empty-mark">+</span>
+              <p>点击麦克风开始说话，或在下方输入文字。</p>
+            </div>
+          </div>
+          <form class="composer" id="text-form">
+            <label class="sr-only" for="text-input">输入消息</label>
+            <input id="text-input" autocomplete="off" placeholder="输入文字，回车发送" />
+            <button class="send-button" type="submit" aria-label="发送">发送</button>
+          </form>
+        </section>
+
+        <aside class="control-panel">
+          <div>
+            <p class="section-kicker">AUDIO CONTROL</p>
+            <h2>语音控制</h2>
+          </div>
+          <button class="mic-button" id="mic-button" type="button" disabled>
+            <span class="mic-icon" aria-hidden="true">●</span>
+            <span id="mic-label">开始说话</span>
+          </button>
+          <p class="hint" id="mic-hint">浏览器将请求麦克风权限，音频只发送到本地后端。</p>
+          <div class="pipeline">
+            <div class="pipeline-item" id="asr-stage">
+              <span class="stage-index">01</span>
+              <div><strong>ASR</strong><span>实时识别</span></div>
+              <span class="stage-state">等待</span>
+            </div>
+            <div class="pipeline-line"></div>
+            <div class="pipeline-item" id="llm-stage">
+              <span class="stage-index">02</span>
+              <div><strong>LLM</strong><span>文本推理</span></div>
+              <span class="stage-state">等待</span>
+            </div>
+            <div class="pipeline-line"></div>
+            <div class="pipeline-item" id="tts-stage">
+              <span class="stage-index">03</span>
+              <div><strong>TTS</strong><span>语音合成</span></div>
+              <span class="stage-state">等待</span>
+            </div>
+          </div>
+          <div class="technical-note">
+            <span>输入</span><strong>PCM / 16 kHz / mono</strong>
+            <span>输出</span><strong>PCM / 24 kHz / mono</strong>
+          </div>
+        </aside>
+      </section>
+    </main>
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>

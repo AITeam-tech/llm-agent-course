@@ -8,7 +8,8 @@
 
 - Python 3.11+（推荐 3.12）。
 - 安装：`python -m venv .venv`，然后执行 `pip install -r requirements.txt`。
-- 启动：在项目根目录执行 `python -m voice_agent_demo.cli`，或设置 `PYTHONPATH=src` 后执行同一命令。
+- CLI 启动：在项目根目录执行 `python -m voice_agent_demo.cli`，或设置 `PYTHONPATH=src` 后执行同一命令。
+- 网页启动：设置 `PYTHONPATH=src` 后执行 `python -m voice_agent_demo.server --host 127.0.0.1 --port 8000`，浏览器访问 `http://127.0.0.1:8000/`。
 - 测试：`python -m unittest discover -s tests -v`。
 
 ## 配置与数据边界
