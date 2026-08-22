@@ -73,6 +73,31 @@ class BailianASR:
             return ""
         if websocket is None:
             raise BailianSpeechError("缺少 websocket-client，请先安装项目依赖")
+        # A browser turn can occasionally race the endpoint detector and the
+        # Fun-ASR service can close a short task before emitting its final
+        # sentence. Retrying the exact PCM once is safe (there are no side
+        # effects) and removes that transient empty-result failure.
+        last_error: BailianSpeechError | None = None
+        for attempt in range(2):
+            try:
+                result = self._transcribe_once(pcm)
+                if result:
+                    return result
+            except BailianSpeechError as exc:
+                last_error = exc
+                if attempt == 1:
+                    raise
+            if attempt == 0:
+                # Keep the retry short enough that the browser can continue a
+                # conversation without appearing stuck.
+                import time
+
+                time.sleep(0.15)
+        if last_error is not None:
+            raise last_error
+        return ""
+
+    def _transcribe_once(self, pcm: bytes) -> str:
         task_id = str(uuid.uuid4())
         ws = None
         try:
@@ -131,6 +156,10 @@ class BailianASR:
                     sentence = event.get("payload", {}).get("output", {}).get("sentence", {})
                     text = str(sentence.get("text", "")).strip()
                     if text and not sentence.get("heartbeat"):
+                        # Fun-ASR normally sends the latest complete sentence,
+                        # but some responses contain incremental text without
+                        # sentence_end. Keep the newest non-empty value and
+                        # return it when the task reaches a terminal event.
                         result = text
                     if sentence.get("sentence_end"):
                         return result
