@@ -71,6 +71,23 @@ def test_http_and_websocket() -> None:
             assert "asr.final" in events
             assert "assistant.delta" in events
 
+            # Text input exercises the browser fallback while preserving the
+            # same LLM -> TTS response path as a microphone turn.
+            ws.send_json({"type": "text", "text": "请介绍一下退费政策"})
+            text_events = []
+            while True:
+                event = ws.receive()
+                if event.get("bytes") is not None:
+                    continue
+                payload = event.get("text")
+                if payload:
+                    message = __import__("json").loads(payload)
+                    text_events.append(message["type"])
+                    if message["type"] == "assistant.done":
+                        break
+            assert "asr.final" in text_events
+            assert "assistant.text" in text_events
+
     asyncio.run(test_mock_turn())
 
 

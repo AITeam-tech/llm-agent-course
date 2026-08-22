@@ -119,15 +119,34 @@ async def websocket_endpoint(ws: WebSocket) -> None:
             }
         )
 
-        async def process_turn(turn_id: str, pcm: bytes, voice: str) -> None:
+        async def process_turn(
+            turn_id: str,
+            pcm: bytes | None,
+            voice: str,
+            transcript_override: str | None = None,
+        ) -> None:
             nonlocal history
             try:
                 await send_json({"type": "turn.started", "turn_id": turn_id})
-                transcript = (await asr.transcribe(pcm)).strip()
+                # Voice turns use the dedicated ASR adapter. Text turns are a
+                # useful browser fallback and intentionally bypass ASR while
+                # keeping the LLM -> TTS stages identical.
+                transcript = (
+                    transcript_override
+                    if transcript_override is not None
+                    else await asr.transcribe(pcm or b"")
+                ).strip()
                 if not transcript:
                     await send_json({"type": "error", "message": "没有识别到清晰语音"})
                     return
-                await send_json({"type": "asr.final", "turn_id": turn_id, "text": transcript})
+                await send_json(
+                    {
+                        "type": "asr.final",
+                        "turn_id": turn_id,
+                        "text": transcript,
+                        "source": "text" if transcript_override is not None else "asr",
+                    }
+                )
 
                 messages = [*history, {"role": "user", "content": transcript}]
                 answer_parts: list[str] = []
@@ -182,6 +201,19 @@ async def websocket_endpoint(ws: WebSocket) -> None:
                 pcm = bytes(audio_buffer)
                 audio_buffer.clear()
                 processing_task = asyncio.create_task(process_turn(turn_id, pcm, current_voice))
+            elif message_type == "text":
+                if processing_task and not processing_task.done():
+                    await send_json({"type": "error", "message": "上一轮回答还没有结束"})
+                    continue
+                text = str(data.get("text", "")).strip()
+                if not text:
+                    await send_json({"type": "error", "message": "请输入要咨询的内容"})
+                    continue
+                turn_number += 1
+                turn_id = f"turn_{turn_number}_{uuid.uuid4().hex[:6]}"
+                processing_task = asyncio.create_task(
+                    process_turn(turn_id, None, current_voice, transcript_override=text)
+                )
             elif message_type == "interrupt":
                 if processing_task and not processing_task.done():
                     processing_task.cancel()
