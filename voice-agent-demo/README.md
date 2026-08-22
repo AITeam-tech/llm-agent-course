@@ -169,6 +169,15 @@ $env:PYTHONPATH = "src"
 python -m voice_agent_demo.cli
 ```
 
+如果当前机器没有可用麦克风，可先使用文本模式验证 LLM + TTS：
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m voice_agent_demo.cli --text
+```
+
+在 `用户>` 后输入问题并回车，输入 `/quit` 退出。文本模式不调用 ASR，但仍调用百炼 Chat API 和独立 TTS WebSocket。
+
 看到以下现象，说明三段链路均已接通：
 
 1. ASR 收到 `task-started`，说话后出现 `result-generated`。
@@ -211,6 +220,21 @@ python -m voice_agent_demo.cli
 ```
 
 启动后对着默认麦克风说话。程序会显示 ASR 文本、LLM 文本，并通过系统默认扬声器播放 TTS 音频。按 `Ctrl+C` 退出。
+
+如果系统没有默认麦克风或扬声器，先执行下面命令查看设备：
+
+```powershell
+$py = "C:\Users\suboya\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe"
+& $py -c "import sounddevice as sd; print(sd.query_devices())"
+```
+
+再在 `.env` 中填写设备编号，例如：
+
+```env
+AUDIO_INPUT_DEVICE=10
+AUDIO_OUTPUT_DEVICE=1
+AUDIO_OUTPUT_CHANNELS=2
+```
 
 ## 5. 编码接口
 
