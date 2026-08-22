@@ -40,15 +40,140 @@
 
 ## 2. 需要在阿里云上完成的操作
 
-1. 登录百炼控制台，选择华北 2（北京）地域。
-2. 创建 API Key。
-3. 在业务空间详情页复制 Workspace ID。
-4. 开通或授权以下模型：
-   - `qwen-audio-3.0-asr-flash-streaming` 或 `fun-asr-realtime`
-   - 一个可用的 Chat 模型，例如 `qwen3.8-max`
-   - `qwen3-tts-flash-realtime`
-5. 如果使用 RAM 子账号，给该账号授予对应模型调用权限。
-6. 确认业务空间和 API Key 属于同一地域。
+下面按“个人快速验证”和“团队/生产环境”分别说明。第一次跑 Demo 建议使用主账号、华北 2（北京）、默认业务空间，路径最短。
+
+### 2.1 选择地域并确定业务空间
+
+1. 打开[百炼控制台](https://bailian.console.aliyun.com/)，登录阿里云账号。
+2. 在控制台顶部地域选择器选择“华北 2（北京）”。不要先在新加坡创建 Key，再调用北京域名。
+3. 点击页面右上角的业务空间/设置图标，查看当前业务空间。
+4. 复制当前空间的 **Workspace ID**，写入本地 `.env` 的 `DASHSCOPE_WORKSPACE_ID`。
+5. 如果需要查看主账号下所有空间：在右上角进入“业务空间管理”，查看“Workspace ID”列。该页面需要主账号或拥有 `AliyunBailianFullAccess` 的 RAM 用户。
+
+本 Demo 使用的 Workspace ID 必须来自华北 2（北京），并且与 API Key 的归属业务空间一致。北京地域的模型 URL 形如：
+
+```text
+https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/...
+```
+
+### 2.2 创建百炼 API Key
+
+1. 打开[百炼 API Key 管理页](https://bailian.console.aliyun.com/?tab=model#/api-key)。
+2. 确认页面地域仍是“华北 2（北京）”。
+3. 切换到“API Key”页签，点击“创建 API Key”。
+4. 在弹窗中设置：
+   - **归属账号**：个人 Demo 选阿里云主账号；团队项目可在页面提供该选项时选择指定 RAM 用户。
+   - **归属业务空间**：快速验证选“默认业务空间”；生产环境选专门的 `project-prod` 子业务空间。
+   - **权限**：开发阶段可选“全部”；生产阶段建议切换“自定义”，只允许固定出口 IP 和所需模型。
+5. 点击“确定”，在列表中找到新 Key，点击复制图标。Key 通常只显示一次，丢失后只能重新创建。
+6. 在项目目录执行：
+
+```powershell
+Copy-Item .env.example .env
+# 用编辑器打开 .env，填写：
+# DASHSCOPE_API_KEY=sk-真实Key
+# DASHSCOPE_WORKSPACE_ID=真实WorkspaceId
+```
+
+7. API Key 不得写入前端、代码仓库、日志或截图。项目的 `.gitignore` 已忽略 `.env`。
+
+注意：API Key 的调用权限由它所属业务空间决定。同一个空间通常不需要为 ASR、Chat、TTS 分别创建 Key。北京地域新创建的 Key 可能默认归属主账号，以控制台实际显示为准。
+
+### 2.3 开通模型
+
+1. 打开[百炼模型广场](https://bailian.console.aliyun.com/?tab=model#/model-market)。
+2. 搜索并打开以下模型卡片：
+
+   ```text
+   qwen-audio-3.0-asr-flash-streaming
+   或 fun-asr-realtime
+   qwen3.8-max（也可换成已授权的其他 Chat 模型）
+   qwen3-tts-flash-realtime
+   ```
+
+3. 在模型卡片中点击页面显示的“开通”“立即使用”或“免费试用”，按页面提示完成服务授权和计费确认。不同账号的按钮名称可能不同。
+4. 如果使用默认业务空间，标准模型通常默认可调用；如果使用子业务空间，继续执行下面的授权步骤。
+5. 进入百炼右上角的全局管理入口，选择“华北 2（北京）”和目标子业务空间。
+6. 打开该空间的“模型列表”，依次搜索三个模型。
+7. 在每个模型的“模型授权”区域，把“模型调用”开关打开；如只做调用，不需要打开“模型训练”或“模型部署”。
+8. 保存后回到 API Key 管理页，确认 Key 的归属业务空间就是刚授权的空间。
+
+子业务空间的模型授权必须由超级管理员操作。默认业务空间无法按模型关闭权限，适合 Demo；生产环境建议按开发、测试、生产分别建立空间并授权。
+
+### 2.4 RAM 子账号操作
+
+如果只跑个人 Demo，可以跳过本节。团队环境建议按以下方式配置：
+
+#### 创建或准备 RAM 用户
+
+1. 打开 [RAM 控制台](https://ram.console.aliyun.com/roles)。
+2. 进入“身份管理 → 用户”，点击“创建用户”。
+3. 创建团队成员对应的 RAM 用户。应用实际调用模型时使用百炼 API Key，不要把 RAM AccessKey 写进应用。
+
+#### 设置百炼超级管理员（仅管理员执行）
+
+1. 在 RAM 用户详情的“权限管理”中，添加系统策略 `AliyunBailianFullAccess`。
+2. 重新登录百炼控制台，在右上角全局管理入口确认该用户可以切换地域和管理业务空间。
+3. 如果组织使用新版策略名称，按控制台提供的 `AliyunBailianControlFullAccess` 等价管理策略执行。
+
+#### 给 RAM 用户授予业务空间权限
+
+1. 使用主账号或超级管理员登录百炼。
+2. 右上角进入“账号管理”。
+3. 找到目标 RAM 用户，点击“权限管理”。
+4. 如果该用户需要管理空间，切换到“其他”页签，勾选“管理员”。
+5. 如果该用户只需要在控制台体验模型，勾选“模型体验-操作”。
+6. 如果该用户需要管理 API Key，勾选“API Key”。
+7. 如果只通过应用后端调用模型，重点是：为目标业务空间开通模型调用权限，并在该空间创建/分配 API Key；控制台页面权限不会自动改变 API Key 的模型权限。
+
+#### 生产环境建议
+
+- `project-dev`、`project-test`、`project-prod` 分开建业务空间。
+- 生产空间只打开 ASR、指定 Chat、TTS 的“模型调用”。
+- API Key 设置固定出口 IP 白名单。
+- 应用服务器只读取 `DASHSCOPE_API_KEY` 和 `DASHSCOPE_WORKSPACE_ID`，不保存 RAM AccessKey。
+
+### 2.5 配置完成后的三步验证
+
+先验证 LLM，因为它不需要准备音频：
+
+```powershell
+# Invoke-RestMethod 读取的是当前 PowerShell 进程环境变量；
+# 如果只写了 .env，请在当前窗口临时设置下面三项。
+$env:DASHSCOPE_API_KEY = "sk-真实Key"
+$env:DASHSCOPE_WORKSPACE_ID = "真实WorkspaceId"
+$env:LLM_MODEL = "qwen3.8-max"
+
+$headers = @{
+  Authorization = "Bearer $env:DASHSCOPE_API_KEY"
+  "Content-Type" = "application/json"
+}
+$body = @{
+  model = $env:LLM_MODEL
+  messages = @(
+    @{ role = "user"; content = "只回复：配置成功" }
+  )
+} | ConvertTo-Json -Depth 5
+
+Invoke-RestMethod `
+  -Method Post `
+  -Uri "https://${env:DASHSCOPE_WORKSPACE_ID}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/chat/completions" `
+  -Headers $headers `
+  -Body $body
+```
+
+然后启动项目：
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m voice_agent_demo.cli
+```
+
+看到以下现象，说明三段链路均已接通：
+
+1. ASR 收到 `task-started`，说话后出现 `result-generated`。
+2. LLM 产生中文流式回复。
+3. TTS 收到 `response.audio.delta`，扬声器播放声音。
 
 官方文档：
 
