@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "从 0 到可上线：智能语音机器人的六次增量建设",
+    "output": "course-roadmap.html",
+    "quality_profile": "showcase",
+    "viewBox": [1800, 760],
+    "views": [
+      { "id": "growth-path", "label": "能力成长路线", "focus": ["start", "understand", "speak", "act", "adapt", "ship"], "note": "每一阶段只解决当前版本暴露出的一个关键问题。" }
+    ]
+  },
+  "components": [
+    { "id": "start", "type": "frontend", "label": "先打通", "sublabel": "语音闭环", "tag": "能跑", "pos": [50, 300], "size": [170, 90] },
+    { "id": "understand", "type": "backend", "label": "听得懂", "sublabel": "状态与抽取", "tag": "会理解", "pos": [300, 300], "size": [170, 90] },
+    { "id": "speak", "type": "frontend", "label": "说得好", "sublabel": "流式与打断", "tag": "交互自然", "pos": [550, 300], "size": [170, 90] },
+    { "id": "act", "type": "backend", "label": "能办事", "sublabel": "工具与规则", "tag": "有事实", "pos": [800, 300], "size": [170, 90] },
+    { "id": "adapt", "type": "messagebus", "label": "会应变", "sublabel": "任务与复用", "tag": "可复用", "pos": [1050, 300], "size": [170, 90] },
+    { "id": "ship", "type": "security", "label": "敢上线", "sublabel": "护栏与评测", "tag": "可治理", "pos": [1300, 300], "size": [170, 90] }
+  ],
+  "connections": [
+    { "id": "start-understand", "from": "start", "to": "understand", "label": "增加任务状态", "variant": "emphasis", "labelDy": 72 },
+    { "id": "understand-speak", "from": "understand", "to": "speak", "label": "增加实时交互", "variant": "default", "labelDy": 72 },
+    { "id": "speak-act", "from": "speak", "to": "act", "label": "连接业务系统", "variant": "emphasis", "labelDy": 72 },
+    { "id": "act-adapt", "from": "act", "to": "adapt", "label": "扩展任务与复用", "variant": "default", "labelDy": 72 },
+    { "id": "adapt-ship", "from": "adapt", "to": "ship", "label": "补齐运行边界", "variant": "security", "labelDy": 72 }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "每阶段的提升", "items": ["从能跑，到能理解、能交互、能办事", "每次升级都保留上一阶段的可运行能力"] },
+    { "dot": "violet", "title": "每讲的节奏", "items": ["复现失败 → 定位阶段 → 增加能力", "用回归用例证明新能力没有破坏旧能力"] },
+    { "dot": "rose", "title": "最终验收", "items": ["把催发货能力迁移到退款或售后", "主要替换规则、工具和 Skill，不重写语音链路"] }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "智能语音机器人架构：从感知到反馈",
+    "output": "agent-architecture.html",
+    "quality_profile": "showcase",
+    "viewBox": [1900, 920],
+    "views": [
+      { "id": "main-loop", "label": "主链路", "focus": ["voice_in", "perception", "orchestration", "model", "execution", "capabilities", "voice_out"], "note": "沿着一通电话的主数据流，理解各层如何协作。" },
+      { "id": "guardrails", "label": "运行护栏", "focus": ["orchestration", "model", "execution", "capabilities", "memory"], "note": "观察 Harness 如何约束模型、Agent 和工具调用。" }
+    ]
+  },
+  "components": [
+    { "id": "voice_in", "type": "external", "label": "用户语音", "sublabel": "催发货 / 改问退款", "pos": [40, 300], "size": [140, 72] },
+    { "id": "perception", "type": "frontend", "label": "语音感知层", "sublabel": "麦克风 · VAD · ASR", "tag": "感知", "pos": [220, 290], "size": [170, 92] },
+    { "id": "orchestration", "type": "backend", "label": "对话编排层", "sublabel": "路由 · Prompt · 上下文", "tag": "理解准备", "pos": [440, 280], "size": [190, 112] },
+    { "id": "model", "type": "cloud", "label": "模型决策层", "sublabel": "意图 · 参数 · 下一步", "tag": "大模型", "pos": [680, 280], "size": [180, 112] },
+    { "id": "execution", "type": "backend", "label": "任务执行层", "sublabel": "Workflow / Agent", "tag": "决策落地", "pos": [910, 280], "size": [180, 112] },
+    { "id": "capabilities", "type": "backend", "label": "业务能力层", "sublabel": "工具 · RAG · Skill · MCP", "tag": "事实 / 规则 / 复用", "pos": [1140, 280], "size": [200, 112] },
+    { "id": "voice_out", "type": "frontend", "label": "语音输出层", "sublabel": "流式 TTS · 播放 · 打断", "tag": "反馈", "pos": [1390, 290], "size": [190, 92] },
+    { "id": "memory", "type": "database", "label": "状态与记忆", "sublabel": "短期状态 · 跨会话事项", "tag": "筛选后入上下文", "pos": [440, 520], "size": [190, 92] },
+    { "id": "guardrail", "type": "security", "label": "Harness 运行护栏", "sublabel": "权限 · 验证 · 恢复 · 观测 · 评测", "tag": "边界", "pos": [760, 610], "size": [380, 92] },
+    { "id": "business_system", "type": "external", "label": "订单与规则系统", "sublabel": "订单 · 物流 · 退款 · 企业规则", "pos": [1240, 740], "size": [200, 92] }
+  ],
+  "boundaries": [
+    { "kind": "security-group", "label": "智能体运行域：模型提供智能，Harness 提供边界", "wraps": ["orchestration", "model", "execution", "capabilities", "memory", "guardrail"], "pad": 34 }
+  ],
+  "connections": [
+    { "id": "voice-to-perception", "from": "voice_in", "to": "perception", "label": "音频流", "variant": "emphasis" },
+    { "id": "perception-to-orchestration", "from": "perception", "to": "orchestration", "label": "转写事件", "labelDy": 80 },
+    { "id": "orchestration-to-model", "from": "orchestration", "to": "model", "label": "Prompt + Context", "labelDy": 80 },
+    { "id": "model-to-execution", "from": "model", "to": "execution", "label": "意图 / 下一步", "labelDy": 80 },
+    { "id": "execution-to-capabilities", "from": "execution", "to": "capabilities", "label": "调用工具 / 检索规则", "labelDy": 80 },
+    { "id": "capabilities-to-model", "from": "capabilities", "to": "model", "label": "事实 + 规则", "variant": "dashed", "fromSide": "top", "toSide": "top", "via": [[1240, 190], [770, 190]], "labelDy": -24 },
+    { "id": "capabilities-to-voice", "from": "capabilities", "to": "voice_out", "label": "可播报回复", "labelDy": 80 },
+    { "id": "memory-context", "from": "orchestration", "to": "memory", "label": "检索 / 保存状态", "variant": "dashed", "labelAt": [360, 455] },
+    { "id": "system-facts", "from": "business_system", "to": "capabilities", "label": "实时事实 / 企业规则", "variant": "dashed", "fromSide": "top", "toSide": "bottom", "labelDy": -62 },
+    { "id": "guardrail-control", "from": "guardrail", "to": "execution", "label": "预算 / 权限 / 恢复", "variant": "security", "fromSide": "top", "toSide": "bottom", "labelDy": -62 }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "感知与反馈", "items": ["语音输入输出受时间轴和打断影响", "TTS 播放不是链路终点，反馈会触发新一轮规划"] },
+    { "dot": "violet", "title": "模型与业务", "items": ["模型负责判断，不直接持有实时订单事实", "工具、RAG、Skill 和 MCP 把判断连接到业务能力"] },
+    { "dot": "rose", "title": "运行边界", "items": ["Harness 约束权限、验证、预算、重试和降级", "Trace 和评测让一次通话可以解释和复盘"] }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "一通智能语音通话经历的六个阶段",
+    "output": "call-stages.html",
+    "quality_profile": "showcase",
+    "viewBox": [1800, 760],
+    "views": [
+      { "id": "runtime-stages", "label": "通话运行阶段", "focus": ["intake", "understand", "context", "execute", "speak", "govern"], "note": "每个阶段都有输入、处理和可观察的失败边界。" }
+    ]
+  },
+  "components": [
+    { "id": "intake", "type": "frontend", "label": "接入与感知", "sublabel": "音频转写", "tag": "听见", "pos": [50, 300], "size": [170, 90] },
+    { "id": "understand", "type": "backend", "label": "理解与确认", "sublabel": "意图与参数", "tag": "听懂", "pos": [300, 300], "size": [170, 90] },
+    { "id": "context", "type": "database", "label": "上下文组织", "sublabel": "状态与记忆", "tag": "看对信息", "pos": [550, 300], "size": [170, 90] },
+    { "id": "execute", "type": "backend", "label": "决策与执行", "sublabel": "流程与工具", "tag": "办事", "pos": [800, 300], "size": [170, 90] },
+    { "id": "speak", "type": "frontend", "label": "生成与交互", "sublabel": "TTS 与打断", "tag": "说好", "pos": [1050, 300], "size": [170, 90] },
+    { "id": "govern", "type": "security", "label": "保障与复盘", "sublabel": "验证与观测", "tag": "可控", "pos": [1300, 300], "size": [170, 90] }
+  ],
+  "connections": [
+    { "id": "intake-understand", "from": "intake", "to": "understand", "variant": "emphasis" },
+    { "id": "understand-context", "from": "understand", "to": "context", "label": "抽取状态", "variant": "default", "labelDy": 72 },
+    { "id": "context-execute", "from": "context", "to": "execute", "label": "带着任务调用模型", "variant": "emphasis", "labelDy": 72 },
+    { "id": "execute-speak", "from": "execute", "to": "speak", "label": "生成可播报结果", "variant": "default", "labelDy": 72 },
+    { "id": "speak-govern", "from": "speak", "to": "govern", "label": "记录与验证", "variant": "security", "labelDy": 72 }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "时间轴约束", "items": ["语音链路需要流式处理和低等待", "用户随时插话会改变后续动作"] },
+    { "dot": "violet", "title": "状态约束", "items": ["稳定事实可以保留，失效目标必须丢弃", "记忆要经过检索和筛选才能进入上下文"] },
+    { "dot": "rose", "title": "工程约束", "items": ["每一步都要能观测、验证和恢复", "模型输出不能绕过权限与工具边界"] }
+  ]
+}

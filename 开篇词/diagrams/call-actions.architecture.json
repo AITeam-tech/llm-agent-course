@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "一通催发货电话里，机器人完成了什么",
+    "output": "call-actions.html",
+    "quality_profile": "showcase",
+    "viewBox": [1800, 760],
+    "views": [
+      { "id": "main-path", "label": "一通电话的动作链", "focus": ["hear", "intent", "confirm", "facts", "answer", "switch"], "note": "沿着同一通催发货电话，看机器人如何把问题推进到可执行结果。" }
+    ]
+  },
+  "components": [
+    { "id": "hear", "type": "external", "label": "听见语音", "sublabel": "催发货提问", "tag": "输入", "pos": [50, 300], "size": [170, 90] },
+    { "id": "intent", "type": "backend", "label": "识别意图", "sublabel": "识别任务", "tag": "理解", "pos": [300, 300], "size": [170, 90] },
+    { "id": "confirm", "type": "security", "label": "追问并确认", "sublabel": "订单号确认", "tag": "不猜测", "pos": [550, 300], "size": [170, 90] },
+    { "id": "facts", "type": "cloud", "label": "查询事实", "sublabel": "订单与物流", "tag": "实时数据", "pos": [800, 300], "size": [170, 90] },
+    { "id": "answer", "type": "backend", "label": "依据规则回答", "sublabel": "规则解释", "tag": "有依据", "pos": [1050, 300], "size": [180, 90] },
+    { "id": "switch", "type": "messagebus", "label": "打断并切换", "sublabel": "改问退款", "tag": "重新规划", "pos": [1310, 300], "size": [180, 90] }
+  ],
+  "connections": [
+    { "id": "hear-intent", "from": "hear", "to": "intent", "variant": "emphasis" },
+    { "id": "intent-confirm", "from": "intent", "to": "confirm", "label": "缺参数就追问", "variant": "security", "labelDy": 72 },
+    { "id": "confirm-facts", "from": "confirm", "to": "facts", "label": "已确认订单", "variant": "emphasis", "labelDy": 72 },
+    { "id": "facts-answer", "from": "facts", "to": "answer", "label": "事实返回", "variant": "default", "labelDy": 72 },
+    { "id": "answer-switch", "from": "answer", "to": "switch", "label": "用户打断", "variant": "security", "labelDy": 72 }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "用户能感知的能力", "items": ["不是复述问题，而是推动任务继续", "每一步都产生下一步所需的信息"] },
+    { "dot": "rose", "title": "不能省略的边界", "items": ["缺少订单号时追问，不猜订单状态", "用户改问退款后，旧答案必须停止"] },
+    { "dot": "emerald", "title": "验收结果", "items": ["正常路径能查到事实并解释规则", "打断后保留有效状态、丢弃失效目标"] }
+  ]
+}
