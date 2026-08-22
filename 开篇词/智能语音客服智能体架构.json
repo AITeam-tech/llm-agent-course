@@ -1,0 +1,147 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "智能语音客服智能体架构：从语音感知到可控执行",
+    "output": "智能语音客服智能体架构.html",
+    "quality_profile": "showcase",
+    "viewBox": [1900, 900],
+    "views": [
+      {
+        "id": "voice-loop",
+        "label": "语音闭环",
+        "focus": ["user-in", "speech", "orchestrator", "llm", "planner", "tts", "user-out"],
+        "note": "跟随一通电话从用户说话到系统播报的主链路。"
+      },
+      {
+        "id": "agent-actions",
+        "label": "智能体行动",
+        "focus": ["orchestrator", "llm", "planner", "capability", "memory"],
+        "note": "观察模型判断如何通过 Workflow、Agent、工具和规则完成任务。"
+      },
+      {
+        "id": "runtime-guardrails",
+        "label": "运行护栏",
+        "focus": ["orchestrator", "llm", "planner", "capability", "memory"],
+        "note": "核心运行域由权限、验证、恢复、观测和评测约束。"
+      }
+    ]
+  },
+  "components": [
+    {
+      "id": "user-in",
+      "type": "external",
+      "label": "用户语音",
+      "sublabel": "催发货 → 退款",
+      "pos": [40, 260],
+      "size": [140, 72]
+    },
+    {
+      "id": "speech",
+      "type": "frontend",
+      "label": "语音感知",
+      "sublabel": "麦克风 · VAD · 流式 ASR",
+      "tag": "听见 / 听清",
+      "pos": [250, 260],
+      "size": [160, 86]
+    },
+    {
+      "id": "orchestrator",
+      "type": "backend",
+      "label": "对话编排",
+      "sublabel": "Prompt · 上下文 · 任务状态",
+      "tag": "理解准备",
+      "pos": [480, 250],
+      "size": [180, 110]
+    },
+    {
+      "id": "llm",
+      "type": "cloud",
+      "label": "模型决策",
+      "sublabel": "意图 · 参数 · 回复 · 下一步",
+      "tag": "大模型",
+      "pos": [730, 250],
+      "size": [180, 110]
+    },
+    {
+      "id": "planner",
+      "type": "backend",
+      "label": "任务执行",
+      "sublabel": "Workflow / Agent",
+      "tag": "确定性流程 + 开放目标",
+      "pos": [980, 250],
+      "size": [180, 110]
+    },
+    {
+      "id": "capability",
+      "type": "backend",
+      "label": "业务能力",
+      "sublabel": "工具 · RAG · Skill · MCP",
+      "tag": "事实 / 规则 / 复用",
+      "pos": [1230, 250],
+      "size": [190, 110]
+    },
+    {
+      "id": "tts",
+      "type": "frontend",
+      "label": "语音输出",
+      "sublabel": "流式 TTS · 播放器",
+      "tag": "可打断",
+      "pos": [1490, 260],
+      "size": [160, 86]
+    },
+    {
+      "id": "user-out",
+      "type": "external",
+      "label": "用户听见",
+      "sublabel": "继续 / 打断 / 改问",
+      "pos": [1720, 260],
+      "size": [130, 72]
+    },
+    {
+      "id": "memory",
+      "type": "database",
+      "label": "状态与记忆",
+      "sublabel": "短期状态 · 跨会话事项",
+      "tag": "检索后再入上下文",
+      "pos": [480, 530],
+      "size": [180, 90]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "security-group",
+      "label": "Harness 运行护栏：让模型智能可控、可恢复、可度量",
+      "wraps": ["orchestrator", "llm", "planner", "capability", "memory"],
+      "pad": 34
+    }
+  ],
+  "connections": [
+    { "id": "voice-stream", "from": "user-in", "to": "speech", "label": "语音流", "variant": "emphasis", "labelDy": 96 },
+    { "id": "transcript-event", "from": "speech", "to": "orchestrator", "label": "转写事件", "labelDy": 96 },
+    { "id": "prompt-context", "from": "orchestrator", "to": "llm", "label": "Prompt + Context", "labelDy": 96 },
+    { "id": "decision", "from": "llm", "to": "planner", "label": "意图 / 下一步", "labelDy": 96 },
+    { "id": "execute", "from": "planner", "to": "capability", "label": "调用工具 / 检索 / 加载 SOP", "labelDy": 96 },
+    { "id": "facts-rules", "from": "capability", "to": "llm", "label": "事实 + 规则", "variant": "dashed", "fromSide": "top", "toSide": "top", "via": [[1325, 180], [820, 180]], "labelDy": -24 },
+    { "id": "reply-text", "from": "capability", "to": "tts", "label": "可播报回复", "labelDy": 96 },
+    { "id": "audio-response", "from": "tts", "to": "user-out", "label": "语音播放 / 打断", "variant": "emphasis", "labelDy": 96 },
+    { "id": "state-retrieval", "from": "orchestrator", "to": "memory", "label": "检索 / 保存状态", "variant": "dashed", "labelAt": [200, 440] }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "感知与交互",
+      "items": ["VAD / ASR 把声音变成转写事件", "流式 TTS 支持首字响应和用户打断"]
+    },
+    {
+      "dot": "violet",
+      "title": "智能与执行",
+      "items": ["大模型负责判断，不直接持有实时订单事实", "Workflow、Agent、工具和 RAG 共同完成业务动作"]
+    },
+    {
+      "dot": "rose",
+      "title": "运行护栏",
+      "items": ["权限、验证、白名单和调用预算", "超时重试、降级转人工、Trace、评测和成本控制"]
+    }
+  ]
+}
