@@ -258,6 +258,6 @@ def nls_config_from_env() -> NLSConfig:
         token_domain=os.getenv(
             "NLS_TOKEN_DOMAIN", "nls-meta.cn-shanghai.aliyuncs.com"
         ),
-        tts_voice=os.getenv("TTS_VOICE", "siyue"),
+        tts_voice=os.getenv("NLS_TTS_VOICE", os.getenv("TTS_VOICE", "siyue")),
         tts_sample_rate=int(os.getenv("TTS_SAMPLE_RATE", "24000")),
     )

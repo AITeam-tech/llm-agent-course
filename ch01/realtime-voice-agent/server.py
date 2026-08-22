@@ -24,6 +24,7 @@ from aliyun_speech import (
     nls_config_from_env,
 )
 from qwen_llm import MockLLM, QwenChatClient, llm_config_from_env
+from bailian_speech import BailianASR, BailianTTS, bailian_config_from_env
 
 
 load_dotenv()
@@ -34,6 +35,11 @@ BASE_DIR = Path(__file__).resolve().parent
 app = FastAPI(title="阿里云智能语音机器人 MVP")
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 
+# The strict voice demo keeps the configured Bailian key in its own local
+# .env. Reuse that local file when Chapter 1 has no project-local .env; the
+# value is never sent to the browser or written to source files.
+load_dotenv(BASE_DIR.parent.parent / "voice-agent-demo" / ".env", override=False)
+
 
 def _demo_mode() -> bool:
     return os.getenv("DEMO_MODE", "false").lower() in {"1", "true", "yes", "on"}
@@ -42,6 +48,24 @@ def _demo_mode() -> bool:
 def build_services() -> tuple[Any, Any, Any, str]:
     if _demo_mode():
         return MockASR(), MockLLM(), MockTTS(), "demo"
+
+    bailian = bailian_config_from_env()
+    if bailian is not None:
+        llm_model = os.getenv("LLM_MODEL", os.getenv("QWEN_MODEL", "qwen3.8-max"))
+        llm_base_url = os.getenv("QWEN_BASE_URL", f"https://{bailian.workspace_id}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1")
+        return (
+            BailianASR(bailian),
+            QwenChatClient(
+                api_key=bailian.api_key,
+                model=llm_model,
+                base_url=llm_base_url,
+                system_prompt=os.getenv(
+                    "SYSTEM_PROMPT", "你是一个中文智能客服，请简短、自然、准确地回答。"
+                ),
+            ),
+            BailianTTS(bailian),
+            "aliyun-bailian",
+        )
 
     nls = nls_config_from_env()
     llm = llm_config_from_env()
@@ -80,7 +104,13 @@ async def index() -> FileResponse:
 
 @app.get("/health")
 async def health() -> dict[str, str]:
-    return {"status": "ok", "mode": "demo" if _demo_mode() else "aliyun"}
+    if _demo_mode():
+        mode = "demo"
+    elif bailian_config_from_env() is not None:
+        mode = "aliyun-bailian"
+    else:
+        mode = "aliyun-nls"
+    return {"status": "ok", "mode": mode}
 
 
 @app.websocket("/ws")
@@ -89,7 +119,11 @@ async def websocket_endpoint(ws: WebSocket) -> None:
     send_lock = asyncio.Lock()
     audio_buffer = bytearray()
     history: list[dict[str, str]] = []
-    current_voice = os.getenv("TTS_VOICE", "siyue")
+    current_voice = os.getenv("TTS_VOICE", "siyue").strip()
+    # The page exposes stable UI voice IDs; Bailian's realtime TTS uses names
+    # such as Cherry internally and the adapter maps the UI IDs when calling it.
+    if current_voice not in {option["id"] for option in TTS_VOICE_OPTIONS}:
+        current_voice = "siyue"
     processing_task: asyncio.Task[None] | None = None
     turn_number = 0
 
@@ -131,11 +165,12 @@ async def websocket_endpoint(ws: WebSocket) -> None:
                 # Voice turns use the dedicated ASR adapter. Text turns are a
                 # useful browser fallback and intentionally bypass ASR and TTS
                 # while keeping the LLM response path and conversation history.
-                transcript = (
-                    transcript_override
-                    if transcript_override is not None
-                    else await asr.transcribe(pcm or b"")
-                ).strip()
+                if transcript_override is not None:
+                    transcript = transcript_override.strip()
+                elif provider == "aliyun-bailian":
+                    transcript = (await asyncio.to_thread(asr.transcribe, pcm or b"")).strip()
+                else:
+                    transcript = (await asr.transcribe(pcm or b"")).strip()
                 if not transcript:
                     await send_json({"type": "error", "message": "没有识别到清晰语音"})
                     return
@@ -167,7 +202,13 @@ async def websocket_endpoint(ws: WebSocket) -> None:
                     }
                 )
                 if response_mode == "voice":
-                    for audio_chunk in await tts.synthesize(answer, voice=voice):
+                    if provider == "aliyun-bailian":
+                        audio_chunks = await asyncio.to_thread(
+                            tts.synthesize, answer, voice=voice
+                        )
+                    else:
+                        audio_chunks = await tts.synthesize(answer, voice=voice)
+                    for audio_chunk in audio_chunks:
                         await send_audio(audio_chunk)
                 await send_json(
                     {"type": "assistant.done", "turn_id": turn_id, "mode": response_mode}

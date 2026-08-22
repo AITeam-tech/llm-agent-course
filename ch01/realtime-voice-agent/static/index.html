@@ -42,6 +42,16 @@
             select.disabled = false;
             if (message.voice) select.value = message.voice;
             hint.textContent = '下一轮回复生效';
+            const envChip = document.querySelector('.env-chip');
+            if (envChip) {
+              envChip.innerHTML = `<i class="env-dot"></i>${message.provider === 'aliyun-bailian' ? '百炼真实服务' : '演示环境'}`;
+            }
+            const configHint = document.querySelector('.test-config span');
+            if (configHint) {
+              configHint.textContent = message.provider === 'aliyun-bailian'
+                ? '本地体验面板，不会创建真实外呼任务；ASR、LLM、TTS 使用百炼真实服务。'
+                : '演示环境不会创建真实外呼任务；语音链路使用模拟服务。';
+            }
           } else if (message.type === 'voice.updated') {
             const labels = { siyue: '思悦', sicheng: '思诚', sijia: '思佳' };
             select.value = message.voice;

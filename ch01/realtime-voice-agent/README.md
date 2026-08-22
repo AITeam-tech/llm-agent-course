@@ -1,6 +1,6 @@
 # 阿里云智能语音机器人 MVP
 
-这个项目提供一套智能语音机器人管理台原型，并在“机器人”页面内置“智能客服语音机器人”体验面板，支持点击开始/结束的连续对话：
+这个项目提供一套智能语音机器人管理台原型，并在“机器人”页面内置“智能客服语音机器人”体验面板，支持点击开始/结束的连续对话。默认优先读取同仓库 `voice-agent-demo/.env` 中的百炼配置，使用真实 Fun-ASR、Qwen Chat 和 Qwen-TTS；只有显式设置 `DEMO_MODE=true` 时才使用模拟识别和提示音：
 
 ```text
 浏览器 PCM 音频 -> 阿里云 NLS ASR -> 百炼通义千问 -> 阿里云 NLS TTS -> 浏览器播放
@@ -29,7 +29,13 @@ python server.py
 
 ## 接入真实阿里云服务
 
-将 `DEMO_MODE` 改为 `false`，填写：
+将 `DEMO_MODE` 保持为 `false`（或删除该变量），填写百炼配置：
+
+- `DASHSCOPE_API_KEY`
+- `DASHSCOPE_WORKSPACE_ID`
+- 可选的 `ASR_MODEL`、`LLM_MODEL`、`TTS_MODEL`、`TTS_VOICE`
+
+如果使用本项目自己的 `.env`，也可以填写旧版 NLS 配置：
 
 - NLS 控制台创建的 `NLS_APP_KEY`
 - RAM 用户的 `ALIYUN_ACCESS_KEY_ID` 和 `ALIYUN_ACCESS_KEY_SECRET`

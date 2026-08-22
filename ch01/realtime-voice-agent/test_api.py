@@ -13,8 +13,9 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
 from aliyun_speech import MockASR, MockTTS, NLSConfig, NLSCredential
+from bailian_speech import BailianASR, BailianTTS
 from qwen_llm import MockLLM
-from server import app
+from server import app, build_services
 
 
 async def test_mock_turn() -> None:
@@ -94,6 +95,28 @@ def test_http_and_websocket() -> None:
     asyncio.run(test_mock_turn())
 
 
+def test_bailian_service_selection_without_network() -> None:
+    previous = {
+        key: os.environ.get(key)
+        for key in ("DEMO_MODE", "DASHSCOPE_API_KEY", "DASHSCOPE_WORKSPACE_ID")
+    }
+    try:
+        os.environ["DEMO_MODE"] = "false"
+        os.environ["DASHSCOPE_API_KEY"] = "test-key"
+        os.environ["DASHSCOPE_WORKSPACE_ID"] = "test-workspace"
+        asr, _llm, tts, provider = build_services()
+        assert provider == "aliyun-bailian"
+        assert isinstance(asr, BailianASR)
+        assert isinstance(tts, BailianTTS)
+    finally:
+        for key, value in previous.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+
 if __name__ == "__main__":
     test_http_and_websocket()
+    test_bailian_service_selection_without_network()
     print("smoke tests passed")
