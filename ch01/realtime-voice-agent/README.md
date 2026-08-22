@@ -8,10 +8,18 @@
 
 ## 本地运行
 
+在仓库根目录创建并安装共享环境：
+
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+```
+
+然后进入本项目并创建本地配置：
+
+```bash
+cd ch01/realtime-voice-agent
 cp .env.example .env
 ```
 

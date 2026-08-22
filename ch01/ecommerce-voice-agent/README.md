@@ -11,10 +11,18 @@
 
 ## 启动
 
+在仓库根目录创建并安装共享环境：
+
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+```
+
+再进入本项目启动：
+
+```bash
+cd ch01/ecommerce-voice-agent
 cp .env.example .env
 python server.py
 ```

@@ -6,12 +6,17 @@
 
 ## 本地启动
 
-在本目录执行以下命令：
+依赖清单与虚拟环境统一放在仓库根目录。先在仓库根目录执行：
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+```
+
+再进入本目录执行：
+
+```bash
 cp .env.example .env
 python server.py
 ```
