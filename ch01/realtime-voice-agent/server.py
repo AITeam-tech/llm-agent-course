@@ -129,8 +129,8 @@ async def websocket_endpoint(ws: WebSocket) -> None:
             try:
                 await send_json({"type": "turn.started", "turn_id": turn_id})
                 # Voice turns use the dedicated ASR adapter. Text turns are a
-                # useful browser fallback and intentionally bypass ASR while
-                # keeping the LLM -> TTS stages identical.
+                # useful browser fallback and intentionally bypass ASR and TTS
+                # while keeping the LLM response path and conversation history.
                 transcript = (
                     transcript_override
                     if transcript_override is not None
@@ -147,6 +147,7 @@ async def websocket_endpoint(ws: WebSocket) -> None:
                         "source": "text" if transcript_override is not None else "asr",
                     }
                 )
+                response_mode = "text" if transcript_override is not None else "voice"
 
                 messages = [*history, {"role": "user", "content": transcript}]
                 answer_parts: list[str] = []
@@ -157,10 +158,20 @@ async def websocket_endpoint(ws: WebSocket) -> None:
                 if not answer:
                     answer = "我暂时没有生成回答，请再试一次。"
 
-                await send_json({"type": "assistant.text", "turn_id": turn_id, "text": answer})
-                for audio_chunk in await tts.synthesize(answer, voice=voice):
-                    await send_audio(audio_chunk)
-                await send_json({"type": "assistant.done", "turn_id": turn_id})
+                await send_json(
+                    {
+                        "type": "assistant.text",
+                        "turn_id": turn_id,
+                        "text": answer,
+                        "mode": response_mode,
+                    }
+                )
+                if response_mode == "voice":
+                    for audio_chunk in await tts.synthesize(answer, voice=voice):
+                        await send_audio(audio_chunk)
+                await send_json(
+                    {"type": "assistant.done", "turn_id": turn_id, "mode": response_mode}
+                )
                 history.extend(
                     [
                         {"role": "user", "content": transcript},
@@ -194,7 +205,7 @@ async def websocket_endpoint(ws: WebSocket) -> None:
                     await send_json({"type": "error", "message": "上一轮回答还没有结束"})
                     continue
                 if len(audio_buffer) < 320:
-                    await send_json({"type": "error", "message": "录音太短，请按住按钮说一句话"})
+                    await send_json({"type": "error", "message": "录音太短，请说完整一句话"})
                     continue
                 turn_number += 1
                 turn_id = f"turn_{turn_number}_{uuid.uuid4().hex[:6]}"

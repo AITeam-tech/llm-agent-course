@@ -72,12 +72,14 @@ def test_http_and_websocket() -> None:
             assert "assistant.delta" in events
 
             # Text input exercises the browser fallback while preserving the
-            # same LLM -> TTS response path as a microphone turn.
+            # text-only response path without emitting TTS audio.
             ws.send_json({"type": "text", "text": "请介绍一下退费政策"})
             text_events = []
+            text_audio = False
             while True:
                 event = ws.receive()
                 if event.get("bytes") is not None:
+                    text_audio = True
                     continue
                 payload = event.get("text")
                 if payload:
@@ -87,6 +89,7 @@ def test_http_and_websocket() -> None:
                         break
             assert "asr.final" in text_events
             assert "assistant.text" in text_events
+            assert not text_audio
 
     asyncio.run(test_mock_turn())
 

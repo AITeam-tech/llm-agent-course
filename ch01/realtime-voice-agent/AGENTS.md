@@ -2,7 +2,7 @@
 
 ## 项目说明
 
-这是 Chapter 1 的实时语音对话示例。`server.py` 提供浏览器页面与 `/ws` WebSocket，按“阿里云 NLS ASR -> 百炼 Qwen -> 阿里云 NLS TTS”完成一轮按键式语音对话。
+这是 Chapter 1 的实时语音对话示例。`server.py` 提供浏览器页面与 `/ws` WebSocket，按“阿里云 NLS ASR -> 百炼 Qwen -> 阿里云 NLS TTS”完成连续语音对话。
 
 ## 本地启动
 
@@ -26,5 +26,5 @@ python server.py
 - 基础启动验证为运行 `python server.py` 后确认首页可访问。
 - `static/index.html` 是无构建步骤的单文件管理台；运营数据仅用于界面演示，语音体验抽屉复用 `/ws` 协议。修改页面时需要同时验证桌面和移动端布局。
 - 保持浏览器上传 16 kHz 单声道 PCM、TTS 返回 24 kHz PCM 和 WebSocket 消息协议；修改前后端交互时必须同步更新 `static/index.html`、`server.py`、`aliyun_speech.py` 和 `qwen_llm.py`。体验抽屉的音色切换使用 `/ws` 的 `voice.update` 消息，并在下一轮回复生效。
-- 体验面板的文字输入使用 `/ws` 的 `text` 消息，明确跳过 ASR，仅复用 LLM → TTS；语音输入仍必须经过 ASR → LLM → TTS 三段链路，页面要分别展示三个阶段状态。
+- 体验面板点击麦克风进入连续对话，前端以停顿检测自动发送 `commit`，回复完成后再开始下一轮；文字输入使用 `/ws` 的 `text` 消息，明确跳过 ASR 和 TTS，仅返回文本，语音输入仍必须经过 ASR → LLM → TTS 三段链路，页面要展示两种模式的文本内容和三个阶段状态。
 - 不得将 API Key、录音、会话转录或可识别用户的信息加入源码、夹具、测试输出或文档。
