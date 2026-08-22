@@ -172,7 +172,13 @@ async def websocket_endpoint(ws: WebSocket) -> None:
                 else:
                     transcript = (await asr.transcribe(pcm or b"")).strip()
                 if not transcript:
-                    await send_json({"type": "error", "message": "没有识别到清晰语音"})
+                    await send_json(
+                        {
+                            "type": "error",
+                            "code": "asr.empty",
+                            "message": "没有识别到清晰语音",
+                        }
+                    )
                     return
                 await send_json(
                     {
