@@ -14,6 +14,8 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 import uvicorn
 
+from context_course import ConversationContext
+
 from aliyun_speech import (
     TTS_VOICE_OPTIONS,
     AliyunASR,
@@ -118,7 +120,12 @@ async def websocket_endpoint(ws: WebSocket) -> None:
     await ws.accept()
     send_lock = asyncio.Lock()
     audio_buffer = bytearray()
+    # 短暂的连接内记忆，在 WebSocket 连接中维护
     history: list[dict[str, str]] = []
+    # 第 07/08 讲上下文模块：只压缩重复、过旧的历史，只接收宿主可信代码
+    # 显式写入的事实。当前语音 Demo 尚未接入订单工具，不能从转写中推断
+    # 已确认订单。
+    conversation_context = ConversationContext(history_limit=3)
     current_voice = os.getenv("TTS_VOICE", "siyue").strip()
     # The page exposes stable UI voice IDs; Bailian's realtime TTS uses names
     # such as Cherry internally and the adapter maps the UI IDs when calling it.
@@ -190,7 +197,24 @@ async def websocket_endpoint(ws: WebSocket) -> None:
                 )
                 response_mode = "text" if transcript_override is not None else "voice"
 
-                messages = [*history, {"role": "user", "content": transcript}]
+                raw_messages = [*history, {"role": "user", "content": transcript}]
+                # 保留 QwenChatClient 既有系统提示词；共享模块补充可检查的
+                # 上下文消息，其中包括可信任务/工具状态和压缩后的历史窗口。
+                messages, context_snapshot = conversation_context.build_messages(
+                    history, transcript, turn_number
+                )
+                # 只记录消息规模差异，不将真实转写或模型消息写入日志。
+                logger.info(
+                    "turn %s context comparison raw_messages=%d compact_messages=%d "
+                    "raw_characters=%d compact_characters=%d excluded=%d tools=%d",
+                    turn_id,
+                    len(raw_messages),
+                    len(messages),
+                    sum(len(item["content"]) for item in raw_messages),
+                    sum(len(item["content"]) for item in messages),
+                    len(context_snapshot["excluded"]),
+                    len(context_snapshot["tool_results"]),
+                )
                 answer_parts: list[str] = []
                 async for delta in llm.stream_reply(messages):
                     answer_parts.append(delta)
@@ -281,6 +305,7 @@ async def websocket_endpoint(ws: WebSocket) -> None:
             elif message_type == "clear":
                 history.clear()
                 audio_buffer.clear()
+                conversation_context.clear()
                 await send_json({"type": "cleared"})
             elif message_type == "voice.update":
                 requested_voice = str(data.get("voice", "")).strip()
