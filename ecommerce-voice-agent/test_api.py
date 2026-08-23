@@ -72,6 +72,34 @@ def test_http_and_websocket() -> None:
             assert "asr.final" in events
             assert "assistant.delta" in events
 
+            # Demo browser ASR can pass a real SpeechRecognition transcript
+            # while keeping the voice response mode and mock TTS bytes.
+            browser_transcript = "我想查询订单物流"
+            ws.send_json({"type": "start"})
+            ws.receive_json()
+            ws.send_bytes(b"\x00\x00" * 800)
+            ws.send_json({"type": "commit", "transcript": browser_transcript})
+            browser_events = []
+            browser_audio = False
+            browser_final = None
+            while True:
+                event = ws.receive()
+                if event.get("bytes") is not None:
+                    browser_audio = True
+                    continue
+                payload = event.get("text")
+                if payload:
+                    message = __import__("json").loads(payload)
+                    browser_events.append(message["type"])
+                    if message["type"] == "asr.final":
+                        browser_final = message
+                    if message["type"] == "assistant.done":
+                        break
+            assert browser_final and browser_final["text"] == browser_transcript
+            assert browser_final["source"] == "browser-asr"
+            assert "assistant.text" in browser_events
+            assert browser_audio
+
             # Text input exercises the browser fallback while preserving the
             # text-only response path without emitting TTS audio.
             ws.send_json({"type": "text", "text": "请介绍一下退费政策"})

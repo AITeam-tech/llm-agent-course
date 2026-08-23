@@ -25,4 +25,5 @@ python server.py
 - 文字输入只走 LLM 并显示文本；语音输入必须显示 ASR 转写、LLM 回复并播放 TTS。
 - 连续轮次必须检查麦克风音轨存活状态；音频回调停止时自动重建采集链路。
 - 演示模式不得把模拟 PCM 音调当作语音输出；浏览器端使用 `speechSynthesis` 播报演示文本，真实百炼模式才播放 Qwen-TTS PCM。
+- 演示模式优先使用浏览器 `SpeechRecognition` 生成本轮转写并以语音模式继续处理；浏览器不支持时才回退到 MockASR。
 - 不得提交 API Key、录音、转写文本、`.env`、运行日志或缓存。

@@ -154,6 +154,7 @@ async def websocket_endpoint(ws: WebSocket) -> None:
             pcm: bytes | None,
             voice: str,
             transcript_override: str | None = None,
+            force_voice: bool = False,
         ) -> None:
             nonlocal history
             try:
@@ -181,10 +182,10 @@ async def websocket_endpoint(ws: WebSocket) -> None:
                         "type": "asr.final",
                         "turn_id": turn_id,
                         "text": transcript,
-                        "source": "text" if transcript_override is not None else "asr",
+                        "source": "browser-asr" if force_voice else "text" if transcript_override is not None else "asr",
                     }
                 )
-                response_mode = "text" if transcript_override is not None else "voice"
+                response_mode = "voice" if force_voice else "text" if transcript_override is not None else "voice"
 
                 messages = [*history, {"role": "user", "content": transcript}]
                 answer_parts: list[str] = []
@@ -254,7 +255,21 @@ async def websocket_endpoint(ws: WebSocket) -> None:
                 turn_id = f"turn_{turn_number}_{uuid.uuid4().hex[:6]}"
                 pcm = bytes(audio_buffer)
                 audio_buffer.clear()
-                processing_task = asyncio.create_task(process_turn(turn_id, pcm, current_voice))
+                # Demo-only browser ASR can provide a transcript when cloud
+                # credentials are not configured. Real providers always use
+                # the server-side ASR adapter and ignore this hint.
+                browser_transcript = None
+                if provider == "demo":
+                    browser_transcript = str(data.get("transcript", "")).strip() or None
+                processing_task = asyncio.create_task(
+                    process_turn(
+                        turn_id,
+                        pcm,
+                        current_voice,
+                        transcript_override=browser_transcript,
+                        force_voice=browser_transcript is not None,
+                    )
+                )
             elif message_type == "text":
                 if processing_task and not processing_task.done():
                     await send_json({"type": "error", "message": "上一轮回答还没有结束"})

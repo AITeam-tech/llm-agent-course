@@ -24,7 +24,7 @@ python server.py
 
 浏览器访问 <http://127.0.0.1:8020/>。使用麦克风时请通过 HTTP 地址访问并允许麦克风权限。直接打开 `static/index.html` 时，页面会连接 `ws://127.0.0.1:8020/ws`。
 
-首次验证本地闭环可将 `.env` 中的 `DEMO_MODE` 设为 `true`；演示模式使用浏览器语音播报，不会播放滴滴模拟音。真实百炼模式填写 `DASHSCOPE_API_KEY` 和 `DASHSCOPE_WORKSPACE_ID`，真实配置只保存在本机 `.env`。
+首次验证本地闭环可将 `.env` 中的 `DEMO_MODE` 设为 `true`；演示模式使用浏览器 ASR 和语音播报，不会播放滴滴模拟音。真实百炼模式填写 `DASHSCOPE_API_KEY` 和 `DASHSCOPE_WORKSPACE_ID`，真实配置只保存在本机 `.env`。
 
 ## 测试
 
