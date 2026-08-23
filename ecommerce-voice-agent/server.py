@@ -35,8 +35,24 @@ BASE_DIR = Path(__file__).resolve().parent
 app = FastAPI(title="阿里云电商智能客服语音机器人")
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 
+DEFAULT_SYSTEM_PROMPT_FILE = BASE_DIR / "prompts" / "ecommerce_customer_system.txt"
+FALLBACK_SYSTEM_PROMPT = "你是一个中文智能客服，请简短、自然、准确地回答。"
+
 def _demo_mode() -> bool:
     return os.getenv("DEMO_MODE", "false").lower() in {"1", "true", "yes", "on"}
+
+
+def _system_prompt() -> str:
+    """Load a UTF-8 prompt file; keep an inline env fallback for compatibility."""
+    configured_path = os.getenv("SYSTEM_PROMPT_FILE", "").strip()
+    prompt_path = Path(configured_path) if configured_path else DEFAULT_SYSTEM_PROMPT_FILE
+    if not prompt_path.is_absolute():
+        prompt_path = BASE_DIR / prompt_path
+    try:
+        prompt = prompt_path.read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeError):
+        prompt = ""
+    return prompt or os.getenv("SYSTEM_PROMPT", "").strip() or FALLBACK_SYSTEM_PROMPT
 
 
 def _bailian_env_state() -> tuple[bool, bool]:
@@ -99,10 +115,7 @@ def build_services() -> tuple[Any, Any, Any, str]:
                 api_key=bailian.api_key,
                 model=llm_model,
                 base_url=llm_base_url,
-                system_prompt=os.getenv(
-                    "SYSTEM_PROMPT",
-                    "你是电商智能客服，负责商品、订单、物流、退款、售后和优惠咨询。回答要简短、准确、友好；不确定时请引导用户提供订单号或转人工。",
-                ),
+                system_prompt=_system_prompt(),
                 workspace_id=bailian.workspace_id,
             ),
             BailianTTS(bailian),
@@ -130,10 +143,7 @@ def build_services() -> tuple[Any, Any, Any, str]:
             api_key=llm["api_key"],
             model=llm["model"],
             base_url=llm["base_url"],
-            system_prompt=os.getenv(
-                "SYSTEM_PROMPT",
-                "你是电商智能客服，负责商品、订单、物流、退款、售后和优惠咨询。回答要简短、准确、友好；不确定时请引导用户提供订单号或转人工。",
-            ),
+            system_prompt=_system_prompt(),
         ),
         AliyunTTS(nls, credential),
         "aliyun",

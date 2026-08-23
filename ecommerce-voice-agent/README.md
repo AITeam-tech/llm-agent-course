@@ -36,6 +36,8 @@ python server.py
 
 启动后先访问 <http://127.0.0.1:8020/health>。返回 `aliyun-bailian` 才表示 ASR、Qwen Chat 和 Qwen-TTS 已切换到百炼真实服务；返回 `demo` 表示仍在本地演示模式。若只填写其中一个百炼变量，服务会直接返回缺失变量提示，不会静默回退成无法工作的 NLS 配置。
 
+客服行为提示词默认放在 `prompts/ecommerce_customer_system.txt`，支持多行中文和版本管理。`.env` 中通过 `SYSTEM_PROMPT_FILE` 指向自定义提示词文件；相对路径以项目目录为基准。只有提示词文件不存在时，服务才回退到 `.env` 的单行 `SYSTEM_PROMPT`。
+
 ## 测试
 
 ```bash

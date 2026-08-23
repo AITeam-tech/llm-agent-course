@@ -148,6 +148,13 @@ def test_bailian_service_selection_without_network() -> None:
                 os.environ[key] = value
 
 
+def test_system_prompt_file() -> None:
+    from server import _system_prompt
+
+    assert "电商智能客服语音机器人" in _system_prompt()
+    assert "订单号" in _system_prompt()
+
+
 if __name__ == "__main__":
     test_http_and_websocket()
     test_bailian_service_selection_without_network()
