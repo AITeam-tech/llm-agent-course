@@ -24,4 +24,5 @@ python server.py
 - 浏览器上传必须为 16 kHz、单声道、16-bit PCM，TTS 播放为 24 kHz PCM。
 - 文字输入只走 LLM 并显示文本；语音输入必须显示 ASR 转写、LLM 回复并播放 TTS。
 - 连续轮次必须检查麦克风音轨存活状态；音频回调停止时自动重建采集链路。
+- 演示模式不得把模拟 PCM 音调当作语音输出；浏览器端使用 `speechSynthesis` 播报演示文本，真实百炼模式才播放 Qwen-TTS PCM。
 - 不得提交 API Key、录音、转写文本、`.env`、运行日志或缓存。
