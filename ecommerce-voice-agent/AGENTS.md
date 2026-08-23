@@ -1,0 +1,27 @@
+# AGENTS.md
+
+## 项目说明
+
+这是课程仓库根目录下的最终版电商智能客服语音机器人，严格拆分 ASR → LLM → TTS，复用管理台和体验抽屉交互。它与 `ch01` 同级，项目依赖、配置和运行数据均限定在本目录。
+
+## 本地运行
+
+在本目录执行：
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r ../requirements.txt
+cp .env.example .env
+python server.py
+```
+
+默认端口为 `8020`，打开 `http://127.0.0.1:8020/`。真实百炼配置只放在本目录 `.env`，不可提交或输出；没有 `.env` 时从 `.env.example` 创建并填写。
+
+## 验证
+
+- `DEMO_MODE=true python test_api.py` 用于本地协议冒烟测试。
+- 浏览器上传必须为 16 kHz、单声道、16-bit PCM，TTS 播放为 24 kHz PCM。
+- 文字输入只走 LLM 并显示文本；语音输入必须显示 ASR 转写、LLM 回复并播放 TTS。
+- 连续轮次必须检查麦克风音轨存活状态；音频回调停止时自动重建采集链路。
+- 不得提交 API Key、录音、转写文本、`.env`、运行日志或缓存。
