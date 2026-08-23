@@ -15,11 +15,12 @@ python -m context_course lesson07 --input /absolute/path/to/sanitized-session.js
 python -m context_course lesson08 --input /absolute/path/to/sanitized-session.json --report reports/token-comparison.json
 ```
 
-`lesson07` 会打印实测记录对应的上下文和被排除信息；`lesson08` 会生成包含裁剪前后上下文和教学 Token 估算的 JSON 报告。记录格式见 [testdata/README.md](testdata/README.md)。
+`lesson07` 会打印实测记录对应的系统规则、任务状态、结构化会话摘要、关键历史、工具结果、冲突和被排除信息；`lesson08` 会生成裁剪前后上下文、教学 Token 估算，以及可选的真实 usage/成本/验收标签报告。记录格式见 [testdata/README.md](testdata/README.md)。
 
 ## 验收
 
 - 重复或停顿转写不会重复进入历史窗口。
-- 输入记录明确标注的任务状态、确认事实和有效工具结果会进入模型上下文。
-- 长对话裁剪后会保留输入记录中声明的当前状态和有效工具结果。
-- 报告不对未提供的数据作准确率、成本或业务正确性结论。
+- 输入记录明确标注的任务状态、确认事实和有效工具结果会进入模型上下文；候选订单不会冒充确认订单。
+- 长对话裁剪后会保留系统规则、结构化会话摘要、当前状态和有效工具结果。
+- 冲突订单候选不会覆盖已确认订单，而是要求宿主复核。
+- 报告不对未提供的 usage、价格、验收标签或业务正确性作结论。

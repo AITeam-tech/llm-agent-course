@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import json
 import re
-from typing import Dict, Iterable, List
+from typing import Dict, Iterable, List, Sequence
 
-from .models import Message, TaskState, ToolResult
+from .models import ContextConflict, Message, TaskState, ToolResult
 
 
 def _normalize(text: str) -> str:
@@ -12,7 +12,7 @@ def _normalize(text: str) -> str:
 
 
 class ContextBuilder:
-    """构建可检查的模型上下文，不推断任何业务事实。"""
+    """构建可检查的模型上下文，不推断订单或其他业务事实。"""
 
     def __init__(self, history_limit: int = 8) -> None:
         self.history_limit = history_limit
@@ -24,34 +24,34 @@ class ContextBuilder:
         history: Iterable[Message],
         tool_results: Iterable[ToolResult],
         turn: int,
+        system_rules: str = "",
+        conflicts: Sequence[ContextConflict] = (),
     ) -> Dict[str, object]:
         selected_history, excluded = self._select_history(list(history))
         selected_tools, excluded_tools = self._select_tools(list(tool_results), turn)
+        task_state = self._task_state(state)
         return {
+            "system_rules": system_rules,
             "current_text": current_text,
-            "task_state": {
-                "task": state.task,
-                "status": state.status,
-                "confirmed_resource_id": state.confirmed_resource_id,
-                "missing_fields": state.missing_fields,
-                "confirmed_facts": state.confirmed_facts,
-            },
+            "task_state": task_state,
+            "session_summary": self._session_summary(task_state, selected_tools, conflicts),
             "key_history": [message.__dict__ for message in selected_history],
             "tool_results": [result.__dict__ for result in selected_tools],
+            "conflicts": [conflict.__dict__ for conflict in conflicts],
             "excluded": excluded + excluded_tools,
         }
 
     def to_model_messages(self, context: Dict[str, object]) -> List[Dict[str, str]]:
         verified_context = {
             "task_state": context["task_state"],
+            "session_summary": context["session_summary"],
             "tool_results": context["tool_results"],
+            "conflicts": context["conflicts"],
         }
-        messages = [
-            {
-                "role": "system",
-                "content": "已验证上下文：" + json.dumps(verified_context, ensure_ascii=False),
-            }
-        ]
+        system_rules = str(context.get("system_rules") or "")
+        system_content = system_rules + "\n\n" if system_rules else ""
+        system_content += "已验证上下文：" + json.dumps(verified_context, ensure_ascii=False)
+        messages = [{"role": "system", "content": system_content}]
         messages.extend(
             {"role": item["role"], "content": item["content"]}
             for item in context["key_history"]
@@ -64,26 +64,61 @@ class ContextBuilder:
         excluded: List[str] = []
         seen = set()
         for message in reversed(history):
+            if message.is_explicitly_irrelevant():
+                excluded.append("宿主标注无关历史")
+                continue
             normalized = _normalize(message.content)
             if normalized in seen:
                 excluded.append("重复历史")
                 continue
             seen.add(normalized)
-            selected.append(message)
             if len(selected) == self.history_limit:
-                break
+                excluded.append("超出关键历史窗口")
+                continue
+            selected.append(message)
         selected.reverse()
         return selected, excluded
 
     @staticmethod
     def _select_tools(results: List[ToolResult], turn: int) -> tuple[List[ToolResult], List[str]]:
-        latest_by_tool: Dict[str, ToolResult] = {}
+        latest_by_tool: Dict[tuple[str, str], ToolResult] = {}
         excluded: List[str] = []
         for result in results:
+            if result.is_explicitly_irrelevant():
+                excluded.append("宿主标注无关工具结果")
+                continue
             if not result.is_current_at(turn):
                 excluded.append("过期工具结果")
                 continue
-            previous = latest_by_tool.get(result.tool_name)
+            key = (result.tool_name, result.resource_id)
+            previous = latest_by_tool.get(key)
             if previous is None or result.obtained_turn > previous.obtained_turn:
-                latest_by_tool[result.tool_name] = result
-        return list(latest_by_tool.values()), excluded
+                latest_by_tool[key] = result
+        return sorted(latest_by_tool.values(), key=lambda item: item.obtained_turn), excluded
+
+    @staticmethod
+    def _task_state(state: TaskState) -> Dict[str, object]:
+        return {
+            "task": state.task,
+            "status": state.status,
+            "confirmed_resource_id": state.confirmed_resource_id,
+            "missing_fields": state.missing_fields,
+            "confirmed_facts": state.confirmed_facts,
+            "candidate_resource_id": state.candidate_resource_id,
+            "candidate_turn": state.candidate_turn,
+            "last_updated_turn": state.last_updated_turn,
+        }
+
+    @staticmethod
+    def _session_summary(
+        task_state: Dict[str, object], tools: Sequence[ToolResult], conflicts: Sequence[ContextConflict]
+    ) -> Dict[str, object]:
+        """用可信结构化状态生成摘要，避免再让模型生成不可验证摘要。"""
+        return {
+            "active_task": task_state["task"],
+            "task_status": task_state["status"],
+            "confirmed_resource_id": task_state["confirmed_resource_id"],
+            "missing_fields": task_state["missing_fields"],
+            "available_tools": [item.tool_name for item in tools],
+            "needs_review": bool(conflicts),
+        }

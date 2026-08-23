@@ -2,21 +2,22 @@
 
 此目录只存放本机的、已经脱敏的实测记录，`*.json` 已被 Git 忽略。不要把客户姓名、手机号、地址、订单明细、录音、完整转写、密钥或日志提交到仓库。
 
-每条记录至少包含以下字段；字段值必须来自你的实际测试，而不是示例或编造数据：
+记录必须来自你的实际测试。以下只说明字段契约，不是可直接用于验收的样例数据。
 
-```json
-{
-  "current_text": "本轮实际输入的脱敏文本",
-  "turn": 1,
-  "history": [{"role": "user", "content": "脱敏历史文本", "turn": 1}],
-  "task_state": {
-    "task": "由宿主确认的当前任务",
-    "status": "由宿主确认的当前状态",
-    "confirmed_resource_id": "已脱敏的已确认资源标识",
-    "confirmed_facts": {}
-  },
-  "tool_results": []
-}
+| 字段 | 用途 |
+|---|---|
+| `current_text`、`turn`、`history` | 本轮实际转写和此前消息；历史可用 `relevance: "irrelevant"` 标注已确认无关项。 |
+| `task_state` | 宿主已确认的任务、状态、已确认资源与事实；候选订单不能填进 `confirmed_facts`。 |
+| `tool_results` | 实际工具调用结果；填写 `tool_name`、`resource_id`、`obtained_turn`、可选 `expires_after_turn`、`source` 与 `relevance`。 |
+| `observed_usage` | 可选。裁剪前/后真实模型请求返回的 `prompt_tokens`、`completion_tokens`。 |
+| `pricing` | 可选。你确认的 `input_per_million`、`output_per_million` 单价。 |
+| `acceptance` | 可选。实际验收标签，例如任务是否继续、确认订单是否保留、用户是否需要重复说明。 |
+
+运行：
+
+```bash
+python -m context_course lesson07 --input /绝对路径/你的脱敏实测记录.json
+python -m context_course lesson08 --input /绝对路径/你的脱敏实测记录.json --report /仓库外/报告.json
 ```
 
-使用 `python -m context_course lesson07 --input <path>` 检查本轮上下文；使用 `lesson08` 生成裁剪报告。输入记录没有提供的事实不会由模块补全。
+没有提供的订单、工具结果、usage、价格和验收结论不会由模块补全。`OrderLookupPort` 只是接入真实订单服务的接口；课程仓库不提供假的订单数据或假的查询服务。

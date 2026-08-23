@@ -30,7 +30,12 @@ def _context_parts(raw: Dict[str, Any]) -> tuple[TaskState, List[Message], List[
         confirmed_facts=dict(raw_state.get("confirmed_facts", {})),
     )
     history = [
-        Message(item["role"], item["content"], int(item.get("turn", index)))
+        Message(
+            item["role"],
+            item["content"],
+            int(item.get("turn", index)),
+            item.get("relevance"),
+        )
         for index, item in enumerate(raw["history"], start=1)
     ]
     tools = [
@@ -40,6 +45,8 @@ def _context_parts(raw: Dict[str, Any]) -> tuple[TaskState, List[Message], List[
             payload=dict(item["payload"]),
             obtained_turn=int(item["obtained_turn"]),
             expires_after_turn=item.get("expires_after_turn"),
+            source=str(item.get("source", "host")),
+            relevance=item.get("relevance"),
         )
         for item in raw.get("tool_results", [])
     ]
@@ -71,5 +78,12 @@ def main() -> None:
         return
 
     pruned = ContextPruner(builder).prune(raw["current_text"], state, history, tools, int(raw["turn"]))
-    report = write_report(args.report, baseline, pruned)
+    report = write_report(
+        args.report,
+        baseline,
+        pruned,
+        observed_usage=raw.get("observed_usage"),
+        pricing=raw.get("pricing"),
+        acceptance=raw.get("acceptance"),
+    )
     print(json.dumps({key: report[key] for key in ("baseline", "pruned", "saved_tokens", "saved_percent")}, ensure_ascii=False, indent=2))

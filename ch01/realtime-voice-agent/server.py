@@ -122,10 +122,6 @@ async def websocket_endpoint(ws: WebSocket) -> None:
     audio_buffer = bytearray()
     # 短暂的连接内记忆，在 WebSocket 连接中维护
     history: list[dict[str, str]] = []
-    # 第 07/08 讲上下文模块：只压缩重复、过旧的历史，只接收宿主可信代码
-    # 显式写入的事实。当前语音 Demo 尚未接入订单工具，不能从转写中推断
-    # 已确认订单。
-    conversation_context = ConversationContext(history_limit=3)
     current_voice = os.getenv("TTS_VOICE", "siyue").strip()
     # The page exposes stable UI voice IDs; Bailian's realtime TTS uses names
     # such as Cherry internally and the adapter maps the UI IDs when calling it.
@@ -149,6 +145,14 @@ async def websocket_endpoint(ws: WebSocket) -> None:
             await send_json({"type": "error", "message": str(exc)})
             await ws.close(code=1011)
             return
+
+        # 第 07/08 讲上下文模块将系统规则、可信任务状态、工具结果、摘要、
+        # 关键历史和本轮转写组织为唯一的模型请求。当前 Demo 没有订单工具，
+        # 因此不能从语音转写或模型输出中确认订单。
+        conversation_context = ConversationContext(
+            history_limit=3,
+            system_rules=getattr(llm, "system_prompt", ""),
+        )
 
         await send_json(
             {
@@ -222,6 +226,15 @@ async def websocket_endpoint(ws: WebSocket) -> None:
                 answer = "".join(answer_parts).strip()
                 if not answer:
                     answer = "我暂时没有生成回答，请再试一次。"
+                usage = getattr(llm, "last_usage", {})
+                if usage:
+                    logger.info(
+                        "turn %s provider usage prompt_tokens=%s completion_tokens=%s total_tokens=%s",
+                        turn_id,
+                        usage.get("prompt_tokens"),
+                        usage.get("completion_tokens"),
+                        usage.get("total_tokens"),
+                    )
 
                 await send_json(
                     {
