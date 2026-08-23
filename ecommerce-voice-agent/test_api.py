@@ -136,6 +136,10 @@ def test_bailian_service_selection_without_network() -> None:
         assert provider == "aliyun-bailian"
         assert isinstance(asr, BailianASR)
         assert isinstance(tts, BailianTTS)
+        assert _llm.workspace_id == "test-workspace"
+        assert _llm.base_url == (
+            "https://test-workspace.cn-beijing.maas.aliyuncs.com/compatible-mode/v1"
+        )
     finally:
         for key, value in previous.items():
             if value is None:

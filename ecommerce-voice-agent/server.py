@@ -39,14 +39,60 @@ def _demo_mode() -> bool:
     return os.getenv("DEMO_MODE", "false").lower() in {"1", "true", "yes", "on"}
 
 
+def _bailian_env_state() -> tuple[bool, bool]:
+    """Return whether the Bailian API key and workspace are both configured."""
+    api_key = os.getenv("DASHSCOPE_API_KEY", "").strip()
+    workspace_id = os.getenv("DASHSCOPE_WORKSPACE_ID", "").strip()
+    api_configured = bool(api_key and api_key != "sk-replace-me")
+    workspace_configured = bool(
+        workspace_id and workspace_id != "replace-with-workspace-id"
+    )
+    return api_configured, workspace_configured
+
+
+def _nls_env_configured() -> bool:
+    return all(
+        os.getenv(name, "").strip()
+        for name in (
+            "ALIYUN_ACCESS_KEY_ID",
+            "ALIYUN_ACCESS_KEY_SECRET",
+            "NLS_APP_KEY",
+        )
+    )
+
+
+def _validate_bailian_env() -> None:
+    api_configured, workspace_configured = _bailian_env_state()
+    if api_configured == workspace_configured:
+        return
+    # Keep the legacy NLS adapter usable when all of its credentials are
+    # present; otherwise fail early with the missing Bailian variable instead
+    # of silently selecting a provider that cannot start.
+    if _nls_env_configured():
+        return
+    missing = []
+    if not api_configured:
+        missing.append("DASHSCOPE_API_KEY")
+    if not workspace_configured:
+        missing.append("DASHSCOPE_WORKSPACE_ID")
+    raise RuntimeError(
+        "百炼真实模式配置不完整，缺少 "
+        + ", ".join(missing)
+        + "。请从 .env.example 创建 .env 后填写，或将 DEMO_MODE=true 用于本地演示。"
+    )
+
+
 def build_services() -> tuple[Any, Any, Any, str]:
     if _demo_mode():
         return MockASR(), MockLLM(), MockTTS(), "demo"
 
+    _validate_bailian_env()
     bailian = bailian_config_from_env()
     if bailian is not None:
         llm_model = os.getenv("LLM_MODEL", os.getenv("QWEN_MODEL", "qwen3.8-max"))
-        llm_base_url = os.getenv("QWEN_BASE_URL", f"https://{bailian.workspace_id}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1")
+        llm_base_url = os.getenv("QWEN_BASE_URL", "").strip() or (
+            f"https://{bailian.workspace_id}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1"
+        )
         return (
             BailianASR(bailian),
             QwenChatClient(
@@ -57,6 +103,7 @@ def build_services() -> tuple[Any, Any, Any, str]:
                     "SYSTEM_PROMPT",
                     "你是电商智能客服，负责商品、订单、物流、退款、售后和优惠咨询。回答要简短、准确、友好；不确定时请引导用户提供订单号或转人工。",
                 ),
+                workspace_id=bailian.workspace_id,
             ),
             BailianTTS(bailian),
             "aliyun-bailian",
@@ -104,6 +151,8 @@ async def health() -> dict[str, str]:
         mode = "demo"
     elif bailian_config_from_env() is not None:
         mode = "aliyun-bailian"
+    elif _bailian_env_state() != (False, False):
+        mode = "aliyun-nls" if _nls_env_configured() else "configuration-required"
     else:
         mode = "aliyun-nls"
     return {"status": "ok", "mode": mode}

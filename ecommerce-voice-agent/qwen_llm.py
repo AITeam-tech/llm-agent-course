@@ -15,11 +15,19 @@ class QwenLLMError(RuntimeError):
 
 
 class QwenChatClient:
-    def __init__(self, api_key: str, model: str, base_url: str, system_prompt: str) -> None:
+    def __init__(
+        self,
+        api_key: str,
+        model: str,
+        base_url: str,
+        system_prompt: str,
+        workspace_id: str = "",
+    ) -> None:
         self.api_key = api_key
         self.model = model
         self.base_url = base_url.rstrip("/")
         self.system_prompt = system_prompt
+        self.workspace_id = workspace_id.strip()
 
     async def stream_reply(
         self, messages: list[dict[str, str]]
@@ -30,7 +38,14 @@ class QwenChatClient:
             "stream": True,
             "temperature": 0.4,
         }
-        headers = {"Authorization": f"Bearer {self.api_key}"}
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+        }
+        # Workspace-scoped Bailian endpoints accept this header and it also
+        # keeps the request bound to the same business space as ASR/TTS.
+        if self.workspace_id:
+            headers["X-DashScope-WorkSpace"] = self.workspace_id
         try:
             async with httpx.AsyncClient(timeout=None) as client:
                 async with client.stream(

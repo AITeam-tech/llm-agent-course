@@ -24,7 +24,17 @@ python server.py
 
 浏览器访问 <http://127.0.0.1:8020/>。使用麦克风时请通过 HTTP 地址访问并允许麦克风权限。直接打开 `static/index.html` 时，页面会连接 `ws://127.0.0.1:8020/ws`。
 
-首次验证本地闭环可将 `.env` 中的 `DEMO_MODE` 设为 `true`；演示模式使用浏览器 ASR 和语音播报，不会播放滴滴模拟音。真实百炼模式填写 `DASHSCOPE_API_KEY` 和 `DASHSCOPE_WORKSPACE_ID`，真实配置只保存在本机 `.env`。
+首次验证本地闭环可将 `.env` 中的 `DEMO_MODE` 设为 `true`；演示模式使用浏览器 ASR 和语音播报，不会调用云端模型。真实百炼模式必须同时填写 `DASHSCOPE_API_KEY` 和 `DASHSCOPE_WORKSPACE_ID`，真实配置只保存在本机 `.env`。
+
+```powershell
+Copy-Item .env.example .env
+# 编辑 .env：DEMO_MODE=false，并填写 DASHSCOPE_API_KEY、DASHSCOPE_WORKSPACE_ID
+$env:SERVER_PORT = "8020"
+$env:DEMO_MODE = "false"
+python server.py
+```
+
+启动后先访问 <http://127.0.0.1:8020/health>。返回 `aliyun-bailian` 才表示 ASR、Qwen Chat 和 Qwen-TTS 已切换到百炼真实服务；返回 `demo` 表示仍在本地演示模式。若只填写其中一个百炼变量，服务会直接返回缺失变量提示，不会静默回退成无法工作的 NLS 配置。
 
 ## 测试
 
