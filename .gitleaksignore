@@ -1,0 +1,5 @@
+# False positives from historical .env.example files: the flagged values were
+# empty placeholders, not credentials. Keep the fingerprints scoped to those
+# exact historical commits and paths.
+3853ff10c39ac94d0e8397f1fee7bdfe4a59e43d:ecommerce-voice-agent/.env.example:generic-api-key:16
+c3408a75aace83c4ec98e2b1d75acabb10fe3cef:ch01/ecommerce-voice-agent/.env.example:generic-api-key:16
