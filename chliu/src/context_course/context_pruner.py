@@ -30,3 +30,19 @@ class ContextPruner:
         if removed:
             context["excluded"] = [*context["excluded"], *["超出最近消息窗口"] * removed]
         return context
+
+    def prune_messages(
+        self,
+        current_text: str,
+        state: TaskState,
+        history: Iterable[Message],
+        tool_results: Iterable[ToolResult],
+        turn: int,
+        system_rules: str = "",
+        conflicts: Iterable = (),
+    ) -> tuple[list[dict[str, str]], Dict[str, object]]:
+        """返回裁剪后的实际模型消息及其快照，便于回放和 AB 检查。"""
+        context = self.prune(
+            current_text, state, history, tool_results, turn, system_rules, conflicts
+        )
+        return self.builder.to_model_messages(context), context

@@ -15,7 +15,7 @@ python -m context_course lesson07 --input /absolute/path/to/sanitized-session.js
 python -m context_course lesson08 --input /absolute/path/to/sanitized-session.json --report reports/token-comparison.json
 ```
 
-`lesson07` 会打印实测记录对应的系统规则、任务状态、结构化会话摘要、关键历史、工具结果、冲突和被排除信息；`lesson08` 会生成裁剪前后上下文、教学 Token 估算，以及可选的真实 usage/成本/验收标签报告。记录格式见 [testdata/README.md](testdata/README.md)。
+`lesson07` 会同时打印 `raw_messages`、`context_messages`、任务状态、结构化会话摘要、关键历史、工具结果、冲突和被排除信息；`lesson08` 会生成原始、组织后、裁剪后三份 messages 的教学 Token 对比，以及可选的真实 usage/成本/验收标签报告。记录格式见 [testdata/README.md](testdata/README.md)。
 
 ## 验收
 

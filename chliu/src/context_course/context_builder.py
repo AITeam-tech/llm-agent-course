@@ -59,6 +59,18 @@ class ContextBuilder:
         messages.append({"role": "user", "content": str(context["current_text"])})
         return messages
 
+    @staticmethod
+    def raw_messages(
+        history: Iterable[Message], current_text: str, system_rules: str = ""
+    ) -> List[Dict[str, str]]:
+        """保留宿主原始顺序，用作与上下文处理结果的可检查对照。"""
+        messages: List[Dict[str, str]] = []
+        if system_rules:
+            messages.append({"role": "system", "content": system_rules})
+        messages.extend({"role": item.role, "content": item.content} for item in history)
+        messages.append({"role": "user", "content": current_text})
+        return messages
+
     def _select_history(self, history: List[Message]) -> tuple[List[Message], List[str]]:
         selected: List[Message] = []
         excluded: List[str] = []
@@ -67,7 +79,8 @@ class ContextBuilder:
             if message.is_explicitly_irrelevant():
                 excluded.append("宿主标注无关历史")
                 continue
-            normalized = _normalize(message.content)
+            # 角色不同的相同文字可能仍有语义，例如用户提问与客服复述，不能误删。
+            normalized = (message.role, _normalize(message.content))
             if normalized in seen:
                 excluded.append("重复历史")
                 continue
@@ -93,7 +106,11 @@ class ContextBuilder:
             key = (result.tool_name, result.resource_id)
             previous = latest_by_tool.get(key)
             if previous is None or result.obtained_turn > previous.obtained_turn:
+                if previous is not None:
+                    excluded.append("同一工具同一资源的旧结果")
                 latest_by_tool[key] = result
+            else:
+                excluded.append("同一工具同一资源的旧结果")
         return sorted(latest_by_tool.values(), key=lambda item: item.obtained_turn), excluded
 
     @staticmethod

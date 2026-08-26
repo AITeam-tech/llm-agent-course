@@ -25,22 +25,33 @@ def _cost(usage: Dict[str, Any], pricing: Dict[str, Any]) -> Optional[float]:
 
 def write_report(
     path: Path,
-    baseline: Dict[str, Any],
+    raw: Dict[str, Any],
+    context: Dict[str, Any],
     pruned: Dict[str, Any],
+    pruned_snapshot: Dict[str, Any],
     observed_usage: Optional[Dict[str, Dict[str, Any]]] = None,
     pricing: Optional[Dict[str, Any]] = None,
     acceptance: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    baseline_tokens = estimate_tokens(baseline)
+    raw_tokens = estimate_tokens(raw)
+    context_tokens = estimate_tokens(context)
     pruned_tokens = estimate_tokens(pruned)
     report: Dict[str, Any] = {
         "measurement": "deterministic teaching estimate: serialized characters / 2.5",
-        "baseline": {"estimated_input_tokens": baseline_tokens},
+        "raw": {"estimated_input_tokens": raw_tokens},
+        "context": {"estimated_input_tokens": context_tokens},
         "pruned": {"estimated_input_tokens": pruned_tokens},
-        "saved_tokens": baseline_tokens - pruned_tokens,
-        "saved_percent": round((baseline_tokens - pruned_tokens) * 100 / baseline_tokens, 1),
-        "baseline_context": baseline,
+        "raw_to_context_saved_tokens": raw_tokens - context_tokens,
+        "raw_to_context_saved_percent": round((raw_tokens - context_tokens) * 100 / raw_tokens, 1),
+        "context_to_pruned_saved_tokens": context_tokens - pruned_tokens,
+        "context_to_pruned_saved_percent": round(
+            (context_tokens - pruned_tokens) * 100 / context_tokens, 1
+        ),
+        "raw_messages": raw,
+        "context_messages": context,
+        "pruned_messages": pruned,
         "pruned_context": pruned,
+        "pruned_snapshot": pruned_snapshot,
     }
     if observed_usage:
         report["observed_usage"] = observed_usage
