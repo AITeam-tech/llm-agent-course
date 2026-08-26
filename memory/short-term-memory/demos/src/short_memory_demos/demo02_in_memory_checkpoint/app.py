@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
@@ -46,3 +46,15 @@ async def chat(request: ChatRequest):
         session_id=session_id,
         message=message,
     )
+
+
+@app.get("/api/history")
+async def history(
+    user_id: str = Query(default="customer-1001"),
+    session_id: str = Query(default="shipping-01"),
+):
+    user_id = user_id.strip()
+    session_id = session_id.strip()
+    if not user_id or not session_id:
+        raise HTTPException(status_code=400, detail="user_id and session_id are required")
+    return conversation.history(user_id=user_id, session_id=session_id)

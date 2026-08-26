@@ -87,6 +87,13 @@
       function renderContext(messages) {
         const context = byId("context");
         context.replaceChildren();
+        if (!messages.length) {
+          const empty = document.createElement("div");
+          empty.className = "empty";
+          empty.textContent = "暂无消息";
+          context.appendChild(empty);
+          return;
+        }
         messages.forEach((message) => {
           const item = document.createElement("div");
           item.className = "context-message";
@@ -99,6 +106,37 @@
           item.append(role, content);
           context.appendChild(item);
         });
+      }
+
+      function renderMessages(messages) {
+        byId("chat").replaceChildren();
+        messages.forEach((message) => addBubble(message.role, message.content));
+        renderContext(messages);
+      }
+
+      function sessionParams() {
+        return new URLSearchParams({
+          user_id: byId("user").value.trim(),
+          session_id: byId("session").value.trim(),
+        });
+      }
+
+      async function loadHistory() {
+        const userId = byId("user").value.trim();
+        const sessionId = byId("session").value.trim();
+        if (!userId || !sessionId) {
+          renderMessages([]);
+          return;
+        }
+        try {
+          const response = await fetch(`/api/history?${sessionParams()}`);
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.detail || "历史会话读取失败");
+          renderMessages(data.messages || []);
+        } catch (error) {
+          renderMessages([]);
+          byId("health").textContent = `历史会话读取失败：${error.message}`;
+        }
       }
 
       async function send() {
@@ -121,6 +159,8 @@
           if (!response.ok) throw new Error(data.detail || "请求失败");
           addBubble("assistant", data.answer);
           renderContext(data.messages);
+          localStorage.setItem("demo02.user_id", byId("user").value.trim());
+          localStorage.setItem("demo02.session_id", byId("session").value.trim());
           input.value = "";
         } catch (error) {
           addBubble("assistant", `请求失败：${error.message}`);
@@ -132,9 +172,9 @@
 
       byId("send").addEventListener("click", send);
       ["user", "session"].forEach((id) => {
-        byId(id).addEventListener("input", () => {
-          byId("chat").replaceChildren();
-          byId("context").innerHTML = '<div class="empty">暂无消息</div>';
+        byId(id).addEventListener("change", () => {
+          localStorage.setItem(`demo02.${id === "user" ? "user_id" : "session_id"}`, byId(id).value.trim());
+          loadHistory();
         });
       });
       byId("message").addEventListener("keydown", (event) => {
@@ -147,6 +187,12 @@
         .then((response) => response.json())
         .then(() => { byId("health").textContent = "Qwen 已连接"; })
         .catch(() => { byId("health").textContent = "服务状态未知"; });
+
+      const savedUserId = localStorage.getItem("demo02.user_id");
+      const savedSessionId = localStorage.getItem("demo02.session_id");
+      if (savedUserId) byId("user").value = savedUserId;
+      if (savedSessionId) byId("session").value = savedSessionId;
+      loadHistory();
     </script>
   </body>
 </html>

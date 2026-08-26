@@ -43,3 +43,13 @@ def test_user_and_session_ids_isolate_threads():
     result = conversation.chat(user_id="user-b", session_id="same", message="消息 B")
 
     assert [item["content"] for item in result["messages"]] == ["消息 B", "消息 B"]
+
+
+def test_history_reads_messages_without_calling_the_model():
+    conversation = InMemoryCheckpointChat(FakeLLM())
+    conversation.chat(user_id="user-a", session_id="shipping", message="第一条")
+
+    result = conversation.history(user_id="user-a", session_id="shipping")
+
+    assert [item["content"] for item in result["messages"]] == ["第一条", "第一条"]
+    assert conversation.history(user_id="user-a", session_id="missing")["messages"] == []
