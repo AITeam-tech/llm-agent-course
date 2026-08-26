@@ -3,7 +3,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
@@ -60,3 +60,17 @@ def chat(payload: ChatRequest, request: Request):
         session_id=session_id,
         message=message,
     )
+
+
+@app.get("/api/history")
+def history(
+    request: Request,
+    user_id: str = Query(default="customer-1001"),
+    session_id: str = Query(default="shipping-01"),
+):
+    user_id = user_id.strip()
+    session_id = session_id.strip()
+    if not user_id or not session_id:
+        raise HTTPException(status_code=400, detail="user_id and session_id are required")
+    conversation: PostgresCheckpointChat = request.app.state.conversation
+    return conversation.history(user_id=user_id, session_id=session_id)

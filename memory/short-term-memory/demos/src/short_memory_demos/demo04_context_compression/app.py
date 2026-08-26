@@ -79,3 +79,17 @@ def chat(payload: ChatRequest, request: Request):
         session_id=session_id,
         message=message,
     )
+
+
+@app.get("/api/history")
+def history(
+    request: Request,
+    user_id: str = "customer-1001",
+    session_id: str = "shipping-01",
+):
+    user_id = user_id.strip()
+    session_id = session_id.strip()
+    if not user_id or not session_id:
+        raise HTTPException(status_code=400, detail="user_id and session_id are required")
+    conversation: ContextCompressionChat = request.app.state.conversation
+    return conversation.history(user_id=user_id, session_id=session_id)

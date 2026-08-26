@@ -120,6 +120,17 @@ def test_new_instance_recovers_summarized_checkpoint():
     assert result["messages"][0]["role"] == "summary"
 
 
+def test_history_reads_latest_checkpoint_without_invoking_model():
+    checkpointer = InMemorySaver()
+    conversation = ContextCompressionChat(FakeChatModel(), checkpointer)
+    conversation.chat(user_id="user-a", session_id="shipping", message="第一条")
+
+    result = conversation.history(user_id="user-a", session_id="shipping")
+
+    assert [item["content"] for item in result["messages"]]
+    assert conversation.history(user_id="user-a", session_id="missing")["messages"] == []
+
+
 def test_threads_are_isolated_and_reset_only_clears_target_thread():
     checkpointer = InMemorySaver()
     build_demo03_history(checkpointer, thread="same")

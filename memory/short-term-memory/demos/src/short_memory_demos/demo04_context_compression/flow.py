@@ -89,6 +89,11 @@ class ContextCompressionChat:
             self.checkpointer.delete_thread(config["configurable"]["thread_id"])
         return self._view({})
 
+    def history(self, *, user_id: str, session_id: str) -> dict[str, Any]:
+        """读取最新 checkpoint，供页面刷新后恢复压缩后的消息视图。"""
+        state = self.agent.get_state(self._thread_config(user_id, session_id))
+        return self._view(state.values or {})
+
     def chat(
         self,
         *,

@@ -68,6 +68,14 @@ class PostgresCheckpointChat:
             "messages": [_as_message_dict(item) for item in messages],
         }
 
+    def history(self, *, user_id: str, session_id: str) -> dict[str, Any]:
+        """读取最新 checkpoint，供页面刷新后恢复已持久化的消息。"""
+        config = {"configurable": {"thread_id": f"{user_id}:{session_id}"}}
+        state = self.graph.get_state(config)
+        values = state.values or {}
+        messages = list(values.get("messages", []))
+        return {"messages": [_as_message_dict(item) for item in messages]}
+
 
 @contextmanager
 def open_postgres_checkpoint_chat(

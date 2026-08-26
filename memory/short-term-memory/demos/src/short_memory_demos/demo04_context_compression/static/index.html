@@ -175,6 +175,28 @@
         return data;
       }
 
+      async function loadHistory() {
+        const params = new URLSearchParams({
+          user_id: byId("user").value.trim(),
+          session_id: byId("session").value.trim(),
+        });
+        if (!params.get("user_id") || !params.get("session_id")) {
+          render({ messages: [], policy: { trigger_tokens: 120, trigger_messages: 6, keep_messages: 2 } });
+          return;
+        }
+        try {
+          const response = await fetch(`/api/history?${params}`);
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.detail || "历史会话读取失败");
+          render(data);
+          byId("event").textContent = data.messages?.length ? "已恢复当前 thread 的 checkpoint。" : "当前 thread 暂无 checkpoint 消息。";
+        } catch (error) {
+          render({ messages: [], policy: { trigger_tokens: 120, trigger_messages: 6, keep_messages: 2 } });
+          byId("event").textContent = `历史会话读取失败：${error.message}`;
+          byId("event").className = "event active";
+        }
+      }
+
       async function runAction(action) {
         setBusy(true);
         byId("event").className = "event";
@@ -194,6 +216,8 @@
             byId("event").className = data.compressed ? "event active" : "event";
           }
           render(data);
+          localStorage.setItem("demo04.user_id", byId("user").value.trim());
+          localStorage.setItem("demo04.session_id", byId("session").value.trim());
         } catch (error) {
           byId("event").textContent = `请求失败：${error.message}`;
           byId("event").className = "event active";
@@ -211,14 +235,20 @@
         }
       });
       ["user", "session"].forEach((id) => {
-        byId(id).addEventListener("input", () => {
-          byId("event").textContent = "thread 已切换，下一次发送会恢复对应 checkpoint。";
+        byId(id).addEventListener("change", () => {
+          localStorage.setItem(`demo04.${id === "user" ? "user_id" : "session_id"}`, byId(id).value.trim());
+          loadHistory();
         });
       });
       fetch("/api/health")
         .then((response) => response.json())
         .then(() => { byId("health").textContent = "PostgreSQL · Qwen 已配置"; })
         .catch(() => { byId("health").textContent = "服务状态未知"; });
+      const savedUserId = localStorage.getItem("demo04.user_id");
+      const savedSessionId = localStorage.getItem("demo04.session_id");
+      if (savedUserId) byId("user").value = savedUserId;
+      if (savedSessionId) byId("session").value = savedSessionId;
+      loadHistory();
     </script>
   </body>
 </html>
