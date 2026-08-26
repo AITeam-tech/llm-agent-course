@@ -1,0 +1,181 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="675" viewBox="0 0 1600 675" role="img" aria-labelledby="title desc">
+  <title id="title">一通电话里，机器人到底做了什么</title>
+  <desc id="desc">从听见语音到组织回复的六阶段智能语音机器人通话闭环，并展示信息补齐与继续确认的反馈路径。</desc>
+  <defs>
+    <style>
+      text {
+        font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", Arial, sans-serif;
+        letter-spacing: 0;
+      }
+      .title { fill: #1f2937; font-size: 30px; font-weight: 700; }
+      .subtitle { fill: #6b7788; font-size: 13px; }
+      .step { fill: #5f6f82; font-size: 11px; font-weight: 600; }
+      .card-title { fill: #1f2937; font-size: 17px; font-weight: 700; }
+      .body { fill: #657184; font-size: 12px; }
+      .pill { fill: #253244; font-size: 11px; font-weight: 600; }
+      .sample { fill: #344154; font-size: 10.5px; font-weight: 600; }
+      .foot { fill: #687688; font-size: 11px; }
+      .feedback-label { fill: #2d7e83; font-size: 11px; font-weight: 600; }
+      .icon { fill: none; stroke: #ffffff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    </style>
+    <marker id="arrow-gray" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L9,5 L0,10 Z" fill="#c9d2d9"/>
+    </marker>
+    <marker id="arrow-teal" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L9,5 L0,10 Z" fill="#2d7e83"/>
+    </marker>
+  </defs>
+
+  <rect width="1600" height="675" rx="28" fill="#f5f7f8"/>
+
+  <text x="62" y="68" class="title">一通电话里，机器人到底做了什么</text>
+  <text x="62" y="97" class="subtitle">从用户的一句话，到业务诉求被真正解决：六个能力协同完成一次通话闭环</text>
+
+  <!-- Main path arrows -->
+  <g fill="none" stroke="#c9d2d9" stroke-width="2.2" marker-end="url(#arrow-gray)">
+    <path d="M276 298 H301"/>
+    <path d="M520 298 H545"/>
+    <path d="M764 298 H789"/>
+    <path d="M1008 298 H1033"/>
+    <path d="M1252 298 H1277"/>
+  </g>
+
+  <!-- 01 / INPUT -->
+  <g>
+    <rect x="62" y="158" width="214" height="282" rx="12" fill="#e9f5f4" stroke="#3c8b90" stroke-width="1.8"/>
+    <circle cx="96" cy="194" r="19" fill="#3c8b90"/>
+    <g class="icon" transform="translate(96 194)">
+      <rect x="-5" y="-10" width="10" height="16" rx="5"/>
+      <path d="M-10 1 C-10 9 10 9 10 1 M0 9 V14 M-5 14 H5"/>
+    </g>
+    <text x="126" y="190" class="step">01 / INPUT</text>
+    <text x="84" y="236" class="card-title">听见语音</text>
+    <text x="84" y="270" class="body">
+      <tspan x="84" dy="0">接收用户音频，</tspan>
+      <tspan x="84" dy="21">把话语转换成文本。</tspan>
+    </text>
+    <rect x="84" y="324" width="82" height="31" rx="7" fill="#ffffff" fill-opacity="0.88"/>
+    <rect x="184" y="324" width="70" height="31" rx="7" fill="#ffffff" fill-opacity="0.88"/>
+    <path d="M169 339 H179" stroke="#3c8b90" stroke-width="2" marker-end="url(#arrow-teal)"/>
+    <text x="125" y="344" class="pill" text-anchor="middle">音频</text>
+    <text x="219" y="344" class="pill" text-anchor="middle">文本</text>
+    <text x="84" y="402" class="foot">给后续理解步骤提供可读输入</text>
+  </g>
+
+  <!-- 02 / UNDERSTAND -->
+  <g>
+    <rect x="306" y="158" width="214" height="282" rx="12" fill="#fff5df" stroke="#d9892f" stroke-width="1.8"/>
+    <circle cx="340" cy="194" r="19" fill="#c97825"/>
+    <g class="icon" transform="translate(340 194)">
+      <path d="M-8 -6 H8 M-8 0 H4 M-8 6 H7"/>
+      <path d="M8 -8 L11 -5 L8 -2"/>
+    </g>
+    <text x="370" y="190" class="step">02 / UNDERSTAND</text>
+    <text x="328" y="236" class="card-title">识别意图</text>
+    <text x="328" y="270" class="body">
+      <tspan x="328" dy="0">从文本判断用户要解决什么：</tspan>
+      <tspan x="328" dy="21">查询未发货原因，或申请退款。</tspan>
+    </text>
+    <rect x="328" y="324" width="170" height="31" rx="7" fill="#ffffff" fill-opacity="0.88"/>
+    <text x="413" y="344" class="pill" text-anchor="middle">意图：查询 / 退款</text>
+    <text x="328" y="402" class="foot">同一通电话里，意图可以发生切换</text>
+  </g>
+
+  <!-- 03 / CLARIFY -->
+  <g>
+    <rect x="550" y="158" width="214" height="282" rx="12" fill="#fdeaea" stroke="#d56262" stroke-width="1.8"/>
+    <circle cx="584" cy="194" r="19" fill="#c85252"/>
+    <g class="icon" transform="translate(584 194)">
+      <path d="M-9 -7 H9 V6 H-2 L-7 11 V6 H-9 Z"/>
+      <path d="M-5 -3 H5 M-5 1 H2"/>
+    </g>
+    <text x="614" y="190" class="step">03 / CLARIFY</text>
+    <text x="572" y="236" class="card-title">补齐信息</text>
+    <text x="572" y="270" class="body">
+      <tspan x="572" dy="0">追问订单号等关键信息，</tspan>
+      <tspan x="572" dy="21">并让用户确认后再调用工具。</tspan>
+    </text>
+    <rect x="572" y="313" width="170" height="65" rx="7" fill="#ffffff" fill-opacity="0.9"/>
+    <text x="584" y="333" class="sample">候选值：26001</text>
+    <text x="584" y="352" class="sample">确认：“尾四位是 6001，对吗？”</text>
+    <text x="584" y="371" class="sample">回答“对” → 参数生效</text>
+    <text x="572" y="414" class="foot">信息不全，就继续对话补齐</text>
+  </g>
+
+  <!-- 04 / VERIFY -->
+  <g>
+    <rect x="794" y="158" width="214" height="282" rx="12" fill="#edf3fc" stroke="#4f74b7" stroke-width="1.8"/>
+    <circle cx="828" cy="194" r="19" fill="#4f74a8"/>
+    <g class="icon" transform="translate(828 194)">
+      <path d="M-9 -7 H9 M-7 -2 H7 M-6 3 H6"/>
+      <path d="M-8 8 V2 M0 8 V2 M8 8 V2"/>
+    </g>
+    <text x="858" y="190" class="step">04 / VERIFY</text>
+    <text x="816" y="236" class="card-title">查询事实</text>
+    <text x="816" y="270" class="body">
+      <tspan x="816" dy="0">去业务系统查订单状态，</tspan>
+      <tspan x="816" dy="21">去知识库查规则与约束。</tspan>
+    </text>
+    <rect x="816" y="324" width="78" height="31" rx="7" fill="#ffffff" fill-opacity="0.88"/>
+    <rect x="906" y="324" width="80" height="31" rx="7" fill="#ffffff" fill-opacity="0.88"/>
+    <text x="855" y="344" class="pill" text-anchor="middle">业务系统</text>
+    <text x="946" y="344" class="pill" text-anchor="middle">知识库规则</text>
+    <text x="816" y="402" class="foot">先拿到真实依据，再决定怎么做</text>
+  </g>
+
+  <!-- 05 / ACT -->
+  <g>
+    <rect x="1038" y="158" width="214" height="282" rx="12" fill="#f2edfb" stroke="#7c5bb6" stroke-width="1.8"/>
+    <circle cx="1072" cy="194" r="19" fill="#7053a8"/>
+    <g class="icon" transform="translate(1072 194)">
+      <path d="M0 -10 V10 M-10 0 H10 M-7 -7 L7 7 M7 -7 L-7 7"/>
+      <circle cx="0" cy="0" r="3" fill="#ffffff" stroke="none"/>
+    </g>
+    <text x="1102" y="190" class="step">05 / ACT</text>
+    <text x="1060" y="236" class="card-title">解决诉求</text>
+    <text x="1060" y="270" class="body">
+      <tspan x="1060" dy="0">核对退款资格，</tspan>
+      <tspan x="1060" dy="21">用户确认后再执行。</tspan>
+    </text>
+    <rect x="1060" y="324" width="170" height="31" rx="7" fill="#ffffff" fill-opacity="0.88"/>
+    <text x="1145" y="344" class="pill" text-anchor="middle">调用退款工具</text>
+    <text x="1060" y="402" class="foot">把“能不能做”变成“已经做完”</text>
+  </g>
+
+  <!-- 06 / RESPOND -->
+  <g>
+    <rect x="1282" y="158" width="214" height="282" rx="12" fill="#edf7f0" stroke="#4a8b63" stroke-width="1.8"/>
+    <circle cx="1316" cy="194" r="19" fill="#4a8b63"/>
+    <g class="icon" transform="translate(1316 194)">
+      <path d="M-7 -7 H7 V8 H-7 Z M-10 -10 H3"/>
+      <path d="M-2 -3 V4 M2 -3 V4"/>
+    </g>
+    <text x="1346" y="190" class="step">06 / RESPOND</text>
+    <text x="1304" y="236" class="card-title">组织回复</text>
+    <text x="1304" y="270" class="body">
+      <tspan x="1304" dy="0">把事实与执行结果组织成短句，</tspan>
+      <tspan x="1304" dy="21">再由 TTS 播放给用户。</tspan>
+    </text>
+    <rect x="1304" y="313" width="170" height="65" rx="7" fill="#ffffff" fill-opacity="0.9"/>
+    <text x="1316" y="337" class="sample">尾号 · 时间 · 金额</text>
+    <text x="1316" y="359" class="sample">短句 → TTS → 收尾</text>
+    <text x="1304" y="414" class="foot">无论解决与否，都要及时反馈</text>
+  </g>
+
+  <!-- Clarification loop -->
+  <path d="M657 440 C657 486 594 500 454 500 C413 500 413 476 413 447"
+        fill="none" stroke="#2d7e83" stroke-width="2.4" stroke-dasharray="8 7"
+        marker-end="url(#arrow-teal)"/>
+  <text x="532" y="487" class="feedback-label" text-anchor="middle">补齐信息 ↔ 组织回复</text>
+
+  <!-- Conversation feedback loop -->
+  <path d="M1389 440 V555 C1389 603 1184 617 860 617 H516 C446 617 413 584 413 545 V447"
+        fill="none" stroke="#2d7e83" stroke-width="2.4" stroke-dasharray="8 7"
+        marker-end="url(#arrow-teal)"/>
+  <text x="1402" y="462" class="foot">反馈</text>
+  <text x="904" y="594" class="feedback-label" text-anchor="middle">用户说“没有了”才收尾；需要补充信息，就回到对话继续确认</text>
+
+  <line x1="62" y1="634" x2="292" y2="634" stroke="#cfd6dc" stroke-width="1.2"/>
+  <text x="62" y="657" class="foot">关键判断：每一步都可能被打断、重入或交叉执行</text>
+</svg>
