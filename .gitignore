@@ -53,6 +53,7 @@ venv/
 /coverage/
 /dist/
 /.local/
+/data/fine-tuning-bailian/generated/
 
 # Local editor and operating-system files
 .DS_Store

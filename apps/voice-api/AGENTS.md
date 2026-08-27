@@ -20,6 +20,9 @@
 - `npm run lesson15:test`
 - `npm run lesson16:demo`
 - `npm run lesson16:test`
+- `npm run lesson23:dataset`
+- `npm run lesson23:eval`
+- `npm run lesson23:test`
 
 ## 数据边界
 
