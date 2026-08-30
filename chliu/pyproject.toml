@@ -1,0 +1,19 @@
+[project]
+name = "ecommerce-context-course"
+version = "0.1.0"
+description = "Runnable course examples for context organization and pruning."
+requires-python = ">=3.9,<3.14"
+dependencies = []
+
+[project.scripts]
+context-course = "context_course.cli:main"
+
+[build-system]
+requires = ["setuptools>=65"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
