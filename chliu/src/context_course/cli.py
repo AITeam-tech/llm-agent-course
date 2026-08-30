@@ -32,6 +32,10 @@ def _context_parts(
         confirmed_facts=dict(raw_state.get("confirmed_facts", {})),
         candidate_resource_id=raw_state.get("candidate_resource_id"),
         candidate_turn=raw_state.get("candidate_turn"),
+        focus_resource_id=raw_state.get("focus_resource_id"),
+        focus_turn=raw_state.get("focus_turn"),
+        pending_action=raw_state.get("pending_action"),
+        pending_action_resource_id=raw_state.get("pending_action_resource_id"),
         last_updated_turn=raw_state.get("last_updated_turn"),
     )
     history = [

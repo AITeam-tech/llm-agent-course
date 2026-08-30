@@ -21,9 +21,11 @@ class ConversationContext:
     ) -> None:
         self._state.update(task, status, confirmed_facts, turn)
 
-    def register_order_candidate(self, resource_id: str, turn: int) -> None:
-        """记录待验证候选订单；候选值不等于已确认订单。"""
-        conflict = self._state.register_candidate(resource_id, turn)
+    def register_order_candidate(self, resource_id: str, turn: int, *, replaces_focus: bool = False) -> None:
+        """记录待验证候选订单；只有显式更正当前焦点时才生成冲突。"""
+        conflict = self._state.register_candidate(resource_id, turn, replaces_focus=replaces_focus)
+        # 只保留当前焦点的更正冲突，避免旧候选订单干扰下一轮。
+        self._conflicts = [item for item in self._conflicts if item.field != "resource_id"]
         if conflict is not None:
             self._conflicts.append(conflict)
 
@@ -36,6 +38,14 @@ class ConversationContext:
 
     def record_tool_result(self, result: ToolResult) -> None:
         self._tool_results.append(result)
+
+    def request_focused_action(self, action: str, resource_id: str, turn: int) -> None:
+        """由宿主在识别到明确业务诉求后调用，例如地址改派。"""
+        self._state.request_focused_action(action, resource_id, turn)
+
+    def can_execute_pending_action(self) -> bool:
+        """供宿主在调用改派等业务接口前检查，模型回答不能绕过这个判断。"""
+        return self._state.can_execute_pending_action()
 
     def build_messages(
         self, history: Iterable[Dict[str, str]], current_text: str, turn: int

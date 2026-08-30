@@ -123,6 +123,11 @@ class ContextBuilder:
             "confirmed_facts": state.confirmed_facts,
             "candidate_resource_id": state.candidate_resource_id,
             "candidate_turn": state.candidate_turn,
+            "focus_resource_id": state.focus_resource_id,
+            "focus_turn": state.focus_turn,
+            "pending_action": state.pending_action,
+            "pending_action_resource_id": state.pending_action_resource_id,
+            "pending_action_allowed": state.can_execute_pending_action(),
             "last_updated_turn": state.last_updated_turn,
         }
 
@@ -135,7 +140,10 @@ class ContextBuilder:
             "active_task": task_state["task"],
             "task_status": task_state["status"],
             "confirmed_resource_id": task_state["confirmed_resource_id"],
+            "focus_resource_id": task_state["focus_resource_id"],
             "missing_fields": task_state["missing_fields"],
+            "pending_action": task_state["pending_action"],
+            "pending_action_allowed": task_state["pending_action_allowed"],
             "available_tools": [item.tool_name for item in tools],
             "needs_review": bool(conflicts),
         }
