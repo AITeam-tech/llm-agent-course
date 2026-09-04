@@ -62,6 +62,34 @@ def test_health_and_static_page():
     assert "电商客服长期记忆" in page.text
 
 
+def test_chat_history_restores_messages_for_same_user_and_thread():
+    client, _ = _client()
+    with client:
+        client.post(
+            "/api/chat",
+            json={
+                "user_id": "user-1",
+                "thread_id": "session-a",
+                "message": "我喜欢黑色衣服",
+            },
+        )
+        restored = client.get(
+            "/api/history",
+            params={"user_id": "user-1", "thread_id": "session-a"},
+        )
+        isolated = client.get(
+            "/api/history",
+            params={"user_id": "user-2", "thread_id": "session-a"},
+        )
+
+    assert restored.status_code == 200
+    assert restored.json()["messages"] == [
+        {"role": "user", "content": "我喜欢黑色衣服"},
+        {"role": "assistant", "content": "已收到"},
+    ]
+    assert isolated.json()["messages"] == []
+
+
 def test_delete_checks_memory_owner():
     client, _ = _client()
     with client:

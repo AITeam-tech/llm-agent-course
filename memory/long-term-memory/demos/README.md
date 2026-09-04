@@ -48,6 +48,9 @@ uv run python -m long_term_memory_demo.server
 
 浏览器访问：<http://127.0.0.1:8010>
 
+聊天消息由 PostgreSQL checkpoint 保存。页面会记住当前用户和 Thread ID，并在刷新后
+通过 `/api/history` 恢复该会话的消息；切换 Thread ID 会加载对应的独立短期会话。
+
 服务启动时会：
 
 1. 校验环境变量；

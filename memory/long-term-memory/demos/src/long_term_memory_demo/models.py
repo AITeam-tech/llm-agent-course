@@ -73,6 +73,16 @@ class ChatResponse(BaseModel):
     memory_events: list[MemoryMutationView]
 
 
+class ChatMessageView(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str
+
+
+class ChatHistoryResponse(BaseModel):
+    thread_id: str
+    messages: list[ChatMessageView]
+
+
 class MemoryListResponse(BaseModel):
     memories: list[MemoryView]
 

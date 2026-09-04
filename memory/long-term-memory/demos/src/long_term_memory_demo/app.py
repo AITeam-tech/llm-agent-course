@@ -24,6 +24,8 @@ from .memory import (
 from .models import (
     ChatRequest,
     ChatResponse,
+    ChatHistoryResponse,
+    ChatMessageView,
     DeleteMemoryResponse,
     MemoryListResponse,
     MemoryMutationView,
@@ -130,6 +132,23 @@ def create_app(
             memory_events=[
                 MemoryMutationView(**item.__dict__) for item in result["memory_events"]
             ],
+        )
+
+    @application.get("/api/history", response_model=ChatHistoryResponse)
+    def chat_history(
+        request: Request,
+        user_id: str = Query(min_length=1, max_length=128),
+        thread_id: str = Query(min_length=1, max_length=128),
+    ) -> ChatHistoryResponse:
+        normalized_user_id = user_id.strip()
+        normalized_thread_id = thread_id.strip()
+        messages = _services(request).conversation.history(
+            user_id=normalized_user_id,
+            thread_id=normalized_thread_id,
+        )
+        return ChatHistoryResponse(
+            thread_id=normalized_thread_id,
+            messages=[ChatMessageView(**item) for item in messages],
         )
 
     @application.get("/api/memories", response_model=MemoryListResponse)

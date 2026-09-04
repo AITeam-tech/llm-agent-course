@@ -166,6 +166,7 @@
         read_degraded: "记忆召回降级",
         write_degraded: "记忆写入降级",
       };
+      const identityStorageKey = "long-term-memory-demo.identity";
 
       function icons() {
         if (window.lucide) window.lucide.createIcons();
@@ -185,6 +186,20 @@
         };
       }
 
+      function persistIdentity() {
+        localStorage.setItem(identityStorageKey, JSON.stringify(identity()));
+      }
+
+      function restoreIdentity() {
+        try {
+          const saved = JSON.parse(localStorage.getItem(identityStorageKey));
+          if (saved?.user_id) byId("userId").value = saved.user_id;
+          if (saved?.thread_id) byId("threadId").value = saved.thread_id;
+        } catch {
+          localStorage.removeItem(identityStorageKey);
+        }
+      }
+
       function addBubble(role, text) {
         const messages = byId("messages");
         if (messages.querySelector(".empty")) messages.replaceChildren();
@@ -193,6 +208,18 @@
         bubble.textContent = text;
         messages.appendChild(bubble);
         bubble.scrollIntoView({ block: "nearest" });
+      }
+
+      async function loadHistory() {
+        const ids = identity();
+        if (!ids.user_id || !ids.thread_id) return;
+        const query = new URLSearchParams(ids);
+        const response = await fetch(`/api/history?${query}`);
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || "会话历史读取失败");
+        const messages = byId("messages");
+        messages.innerHTML = '<div class="empty">暂无消息</div>';
+        data.messages.forEach((message) => addBubble(message.role, message.content));
       }
 
       function renderRecall(memories) {
@@ -286,6 +313,7 @@
         const message = byId("message").value.trim();
         const ids = identity();
         if (!message || !ids.user_id || !ids.thread_id) return;
+        persistIdentity();
         addBubble("user", message);
         byId("send").disabled = true;
         try {
@@ -311,6 +339,7 @@
 
       function resetThread() {
         byId("threadId").value = `session-${Date.now().toString().slice(-6)}`;
+        persistIdentity();
         byId("messages").innerHTML = '<div class="empty">暂无消息</div>';
         renderRecall([]);
         byId("memoryStatus").textContent = "记忆待命";
@@ -322,6 +351,10 @@
         resetThread();
         loadMemories().catch((error) => toast(error.message));
       });
+      byId("threadId").addEventListener("change", () => {
+        persistIdentity();
+        loadHistory().catch((error) => toast(error.message));
+      });
       byId("message").addEventListener("keydown", (event) => {
         if (event.key === "Enter" && !event.shiftKey) {
           event.preventDefault();
@@ -329,6 +362,7 @@
         }
       });
 
+      restoreIdentity();
       fetch("/api/health")
         .then((response) => response.json())
         .then((data) => {
@@ -342,6 +376,7 @@
           health.lastElementChild.textContent = "服务状态未知";
         });
       loadMemories().catch((error) => toast(error.message));
+      loadHistory().catch((error) => toast(error.message));
       icons();
     </script>
   </body>

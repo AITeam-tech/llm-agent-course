@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from threading import Lock
 from typing import Any
 
-from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, MessagesState, StateGraph
 
@@ -111,6 +111,23 @@ class LongTermMemoryChat:
                 MemoryMutation(**item) for item in result.get("memory_events", [])
             ],
         }
+
+    def history(self, *, user_id: str, thread_id: str) -> list[dict[str, str]]:
+        """从 checkpoint 恢复一个用户 thread 中可展示的对话消息。"""
+
+        config = {"configurable": {"thread_id": f"{user_id}:{thread_id}"}}
+        with self._invoke_lock:
+            snapshot = self.graph.get_state(config)
+        history = []
+        for message in _base_messages(snapshot.values.get("messages", [])):
+            if isinstance(message, HumanMessage):
+                role = "user"
+            elif isinstance(message, AIMessage):
+                role = "assistant"
+            else:
+                continue
+            history.append({"role": role, "content": str(message.content)})
+        return history
 
     def _recall_memory(self, state: LongTermMemoryState) -> dict[str, Any]:
         """按当前问题做向量召回；召回故障时进入可观测的降级状态。"""
