@@ -14,6 +14,7 @@ from long_term_memory_demo.memory import (
     _normalize_memory_text,
 )
 from long_term_memory_demo.models import MemoryCandidate
+from long_term_memory_demo.tools import TeachingOrderTool
 
 
 def _settings(tmp_path: Path) -> Settings:
@@ -257,6 +258,13 @@ def test_delete_rejects_another_user(tmp_path: Path):
 
     with pytest.raises(MemoryOwnershipError):
         store.delete(user_id="user-2", memory_id="mem-1")
+
+
+def test_order_tool_matches_yesterdays_shoes_without_order_id():
+    result = TeachingOrderTool().query("昨天买的鞋怎么还不发货？")
+
+    assert "ORD-2026-003" in result
+    assert "商家尚未发货" in result
 
 
 def test_custom_knn_query_contains_user_and_expiration_filters(tmp_path: Path):

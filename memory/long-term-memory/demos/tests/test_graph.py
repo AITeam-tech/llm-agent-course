@@ -108,6 +108,20 @@ def test_transaction_query_uses_business_tool_and_is_not_memorized():
     assert memory.list(user_id="user-1") == []
 
 
+def test_transaction_query_finds_yesterdays_shoes_without_order_id():
+    memory = FakeMemoryBackend()
+    result = _chat(memory).chat(
+        user_id="user-1",
+        thread_id="order",
+        message="昨天买的鞋怎么还不发货？",
+    )
+
+    assert "ORD-2026-003" in result["answer"]
+    assert "商家尚未发货" in result["answer"]
+    assert result["recalled_memories"] == []
+    assert memory.list(user_id="user-1") == []
+
+
 def test_memory_failures_are_reported_as_degraded_without_losing_answer():
     memory = FakeMemoryBackend()
     memory.fail_search = True
