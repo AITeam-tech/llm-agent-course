@@ -6,6 +6,7 @@
 - Python 版本为 3.11+，使用 `uv` 管理依赖。
 - LangGraph + PostgreSQL `PostgresSaver` 只负责短期会话状态；Mem0 OSS + Elasticsearch 只负责用户长期记忆。
 - 页面恢复聊天记录时必须从 LangGraph checkpoint 读取，并使用 `user_id + thread_id` 隔离；浏览器只保存当前身份标识，不作为消息历史的数据源。
+- PostgreSQL checkpoint 使用带借出前健康检查的连接池；数据库短暂断线时 API 返回 JSON `503`，不得把纯文本 500 直接暴露给前端。
 - 订单、支付、库存、物流和售后状态必须来自业务工具，禁止写入长期记忆。
 - 订单自然语言定位必须使用当前 `user_id` 限定候选范围，再按时间、商品等条件筛选；不得跨用户匹配订单。
 - 订单业务工具由模型基于工具 Schema 选择，不使用关键词写死路由；`user_id` 必须由应用状态注入，不能作为模型生成的工具参数。

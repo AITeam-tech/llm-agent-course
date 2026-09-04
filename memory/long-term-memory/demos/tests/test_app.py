@@ -1,7 +1,9 @@
 from contextlib import contextmanager
+from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 from langgraph.checkpoint.memory import InMemorySaver
+from psycopg import OperationalError
 
 from long_term_memory_demo.app import AppServices, create_app
 from long_term_memory_demo.graph import LongTermMemoryChat
@@ -107,3 +109,40 @@ def test_delete_checks_memory_owner():
         )
 
     assert response.status_code == 403
+
+
+def test_postgres_failure_returns_json_service_unavailable():
+    memory = FakeMemoryBackend()
+    conversation = SimpleNamespace(
+        chat=lambda **kwargs: (_ for _ in ()).throw(
+            OperationalError("connection dropped")
+        ),
+        history=lambda **kwargs: (_ for _ in ()).throw(
+            OperationalError("connection dropped")
+        ),
+    )
+    services = AppServices(conversation=conversation, memory=memory)
+
+    @contextmanager
+    def factory():
+        yield services
+
+    with TestClient(create_app(factory)) as client:
+        chat = client.post(
+            "/api/chat",
+            json={
+                "user_id": "user-1",
+                "thread_id": "session-a",
+                "message": "你好",
+            },
+        )
+        history = client.get(
+            "/api/history",
+            params={"user_id": "user-1", "thread_id": "session-a"},
+        )
+
+    assert chat.status_code == 503
+    assert chat.headers["content-type"].startswith("application/json")
+    assert chat.json()["detail"] == "短期会话存储暂时不可用，请稍后重试"
+    assert history.status_code == 503
+    assert history.json()["detail"] == "短期会话存储暂时不可用，请稍后重试"

@@ -10,6 +10,9 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from langgraph.checkpoint.postgres import PostgresSaver
+from psycopg import Error as PostgresError
+from psycopg.rows import dict_row
+from psycopg_pool import ConnectionPool, PoolTimeout
 
 from .config import Settings
 from .graph import LongTermMemoryChat
@@ -49,11 +52,20 @@ def open_services() -> Iterator[AppServices]:
     settings = Settings.from_env()
     memory = Mem0MemoryStore(settings)
     model = QwenAgentModel(settings)
-    # PostgresSaver 的连接由 context manager 持有到 FastAPI shutdown；不能在
-    # 初始化函数返回前关闭，否则后续 graph.invoke 无法读写 checkpoint。
-    with PostgresSaver.from_conn_string(
-        settings.postgres_connection_string
-    ) as checkpointer:
+    # 连接池会在借出连接前执行健康检查，并丢弃网络中断后的坏连接。直接持有单个
+    # 长连接时，一次断线会让后续所有 checkpoint 请求持续失败，直到服务重启。
+    with ConnectionPool(
+        settings.postgres_connection_string,
+        min_size=1,
+        max_size=4,
+        check=ConnectionPool.check_connection,
+        kwargs={
+            "autocommit": True,
+            "prepare_threshold": 0,
+            "row_factory": dict_row,
+        },
+    ) as pool:
+        checkpointer = PostgresSaver(pool)
         checkpointer.setup()
         yield AppServices(
             conversation=LongTermMemoryChat(
@@ -117,11 +129,14 @@ def create_app(
                 status_code=400,
                 detail="user_id, thread_id and message are required",
             )
-        result = _services(request).conversation.chat(
-            user_id=user_id,
-            thread_id=thread_id,
-            message=message,
-        )
+        try:
+            result = _services(request).conversation.chat(
+                user_id=user_id,
+                thread_id=thread_id,
+                message=message,
+            )
+        except (PostgresError, PoolTimeout) as exc:
+            raise _short_term_unavailable() from exc
         return ChatResponse(
             thread_id=thread_id,
             answer=result["answer"],
@@ -142,10 +157,13 @@ def create_app(
     ) -> ChatHistoryResponse:
         normalized_user_id = user_id.strip()
         normalized_thread_id = thread_id.strip()
-        messages = _services(request).conversation.history(
-            user_id=normalized_user_id,
-            thread_id=normalized_thread_id,
-        )
+        try:
+            messages = _services(request).conversation.history(
+                user_id=normalized_user_id,
+                thread_id=normalized_thread_id,
+            )
+        except (PostgresError, PoolTimeout) as exc:
+            raise _short_term_unavailable() from exc
         return ChatHistoryResponse(
             thread_id=normalized_thread_id,
             messages=[ChatMessageView(**item) for item in messages],
@@ -193,6 +211,13 @@ def create_app(
 
 def _services(request: Request) -> AppServices:
     return request.app.state.services
+
+
+def _short_term_unavailable() -> HTTPException:
+    return HTTPException(
+        status_code=503,
+        detail="短期会话存储暂时不可用，请稍后重试",
+    )
 
 
 app = create_app()
