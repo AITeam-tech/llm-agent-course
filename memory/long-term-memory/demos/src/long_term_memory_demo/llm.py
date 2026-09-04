@@ -10,6 +10,7 @@ from typing import Any, Protocol
 from zoneinfo import ZoneInfo
 
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
+from langchain_core.tools import tool
 from langchain_openai import ChatOpenAI
 
 from .config import Settings
@@ -35,6 +36,17 @@ _UNVERIFIED_MEMORY_CLAIM = re.compile(
 )
 
 
+@tool
+def query_order_system(query: str) -> str:
+    """查询当前用户的订单、支付、退款、库存、发货或物流实时信息。
+
+    query 应保留用户提供的订单号、时间、商品名称等限定条件。只有用户确实在
+    查询实时业务信息时才调用；用户偏好和普通聊天不要调用。
+    """
+
+    return query
+
+
 class AgentModel(Protocol):
     """图编排层所需的模型能力，测试可用确定性 Fake 实现替换。"""
 
@@ -49,6 +61,8 @@ class AgentModel(Protocol):
 
     def extract_candidates(self, user_message: str) -> list[MemoryCandidate]: ...
 
+    def select_business_query(self, user_message: str) -> str | None: ...
+
 
 class QwenAgentModel:
     """复用一个 OpenAI-compatible Qwen client 完成回答和候选提取。"""
@@ -61,6 +75,28 @@ class QwenAgentModel:
             temperature=0,
             timeout=settings.llm_request_timeout,
         )
+
+    def select_business_query(self, user_message: str) -> str | None:
+        """通过模型 Function Calling 判断是否查询实时业务系统。"""
+
+        model_with_tools = self._model.bind_tools([query_order_system])
+        response = model_with_tools.invoke(
+            [
+                SystemMessage(
+                    content=(
+                        "判断用户请求是否需要查询实时交易数据。需要时调用工具，"
+                        "并在 query 中保留原始订单号、时间和商品条件；否则直接回答无需工具。"
+                    )
+                ),
+                HumanMessage(content=user_message),
+            ]
+        )
+        for call in response.tool_calls:
+            if call.get("name") != query_order_system.name:
+                continue
+            query = str(call.get("args", {}).get("query", "")).strip()
+            return query or user_message
+        return None
 
     def reply(
         self,

@@ -110,6 +110,10 @@ class FakeMemoryBackend:
 class FakeAgentModel:
     _SIZE = re.compile(r"(?:穿|尺码(?:是|改成)?)[ ]*([SML])(?:[ ]*码)?", re.IGNORECASE)
 
+    def select_business_query(self, user_message: str) -> str | None:
+        business_terms = ("订单", "退款", "支付", "物流", "快递", "库存", "发货")
+        return user_message if any(term in user_message for term in business_terms) else None
+
     def reply(
         self,
         messages: Sequence[BaseMessage],

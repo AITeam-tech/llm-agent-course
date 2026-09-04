@@ -76,6 +76,45 @@ def test_candidate_extraction_retries_empty_result_without_keyword_rules():
     assert result[0].memory_key == "preference.food.vegetable"
 
 
+def test_business_query_is_selected_from_model_tool_call():
+    class ToolCallingModel:
+        def bind_tools(self, tools):
+            self.tools = tools
+            return self
+
+        def invoke(self, messages):
+            return SimpleNamespace(
+                tool_calls=[
+                    {
+                        "name": "query_order_system",
+                        "args": {"query": "昨天买的鞋怎么还不发货"},
+                    }
+                ]
+            )
+
+    model = QwenAgentModel.__new__(QwenAgentModel)
+    model._model = ToolCallingModel()
+
+    assert (
+        model.select_business_query("昨天买的鞋怎么还不发货")
+        == "昨天买的鞋怎么还不发货"
+    )
+
+
+def test_business_query_skips_tool_when_model_returns_no_call():
+    class NoToolCallModel:
+        def bind_tools(self, tools):
+            return self
+
+        def invoke(self, messages):
+            return SimpleNamespace(tool_calls=[])
+
+    model = QwenAgentModel.__new__(QwenAgentModel)
+    model._model = NoToolCallModel()
+
+    assert model.select_business_query("我喜欢蓝色") is None
+
+
 def test_memory_context_uses_observation_evidence():
     context = _memory_context(
         [

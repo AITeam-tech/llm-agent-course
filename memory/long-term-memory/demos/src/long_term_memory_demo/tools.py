@@ -4,16 +4,6 @@ import re
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-TRANSACTION_KEYWORDS = (
-    "订单",
-    "退款",
-    "支付",
-    "物流",
-    "快递",
-    "库存",
-    "发货",
-)
-
 
 @dataclass(frozen=True)
 class OrderRecord:
@@ -63,9 +53,7 @@ class TeachingOrderTool:
             ),
         }
 
-    def query(self, message: str, *, user_id: str) -> str | None:
-        if not any(keyword in message for keyword in TRANSACTION_KEYWORDS):
-            return None
+    def query(self, message: str, *, user_id: str) -> str:
         match = self._ORDER_ID.search(message)
         if not match and "昨天" in message and "鞋" in message:
             matches = [

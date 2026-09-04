@@ -65,9 +65,9 @@ class LongTermMemoryChat:
         builder.add_node("query_business", self._query_business)
         builder.add_node("generate_answer", self._generate_answer)
         builder.add_node("write_memory", self._write_memory)
-        builder.add_edge(START, "recall_memory")
-        builder.add_edge("recall_memory", "query_business")
-        builder.add_edge("query_business", "write_memory")
+        builder.add_edge(START, "query_business")
+        builder.add_edge("query_business", "recall_memory")
+        builder.add_edge("recall_memory", "write_memory")
         builder.add_edge("write_memory", "generate_answer")
         builder.add_edge("generate_answer", END)
         self.graph = builder.compile(checkpointer=checkpointer)
@@ -132,11 +132,8 @@ class LongTermMemoryChat:
     def _recall_memory(self, state: LongTermMemoryState) -> dict[str, Any]:
         """按当前问题做向量召回；召回故障时进入可观测的降级状态。"""
 
-        # 订单、退款、物流等交易事实只能来自业务系统。此处直接跳过长期记忆，
-        # 既减少无关向量查询，也避免偏好文本被误用为实时交易状态。
-        if self._order_tool.query(
-            state["current_message"], user_id=state["user_id"]
-        ) is not None:
+        # 模型已选择业务工具时跳过长期记忆，避免历史偏好被误用为实时交易状态。
+        if state.get("business_result") is not None:
             return {"recalled_memories": [], "memory_status": "no_change"}
         try:
             memories = self._memory.search(
@@ -147,11 +144,14 @@ class LongTermMemoryChat:
         return {"recalled_memories": [item.__dict__ for item in memories]}
 
     def _query_business(self, state: LongTermMemoryState) -> dict[str, Any]:
-        """查询教学业务工具；无匹配订单问题时返回 None。"""
+        """由模型选择是否调用业务工具，再由代码注入可信用户身份执行。"""
 
+        query = self._model.select_business_query(state["current_message"])
+        if query is None:
+            return {"business_result": None}
         return {
             "business_result": self._order_tool.query(
-                state["current_message"], user_id=state["user_id"]
+                query, user_id=state["user_id"]
             )
         }
 
