@@ -58,8 +58,8 @@ class LongTermMemoryChat:
         self._order_tool = order_tool or TeachingOrderTool()
         self._invoke_lock = Lock()
 
-        # 节点顺序体现数据依赖：先取长期偏好和业务事实，再生成回答，最后才从
-        # 本轮用户原话中提取候选。写回失败不会影响已经生成的客服回答。
+        # 节点顺序体现数据依赖：先取长期偏好和业务事实，再从本轮用户原话中
+        # 提取并写入候选，最后根据真实写入结果生成回答。
         builder = StateGraph(LongTermMemoryState)
         builder.add_node("recall_memory", self._recall_memory)
         builder.add_node("query_business", self._query_business)
@@ -67,9 +67,9 @@ class LongTermMemoryChat:
         builder.add_node("write_memory", self._write_memory)
         builder.add_edge(START, "recall_memory")
         builder.add_edge("recall_memory", "query_business")
-        builder.add_edge("query_business", "generate_answer")
-        builder.add_edge("generate_answer", "write_memory")
-        builder.add_edge("write_memory", END)
+        builder.add_edge("query_business", "write_memory")
+        builder.add_edge("write_memory", "generate_answer")
+        builder.add_edge("generate_answer", END)
         self.graph = builder.compile(checkpointer=checkpointer)
 
     def chat(
@@ -163,6 +163,8 @@ class LongTermMemoryChat:
             _base_messages(state["messages"]),
             memories,
             state.get("business_result"),
+            state.get("memory_status", "no_change"),
+            [MemoryMutation(**item) for item in state.get("memory_events", [])],
         )
         return {"answer": answer, "messages": [AIMessage(content=answer)]}
 
@@ -170,9 +172,7 @@ class LongTermMemoryChat:
         """从本轮表达提取候选，并执行去重、更新或删除。"""
 
         try:
-            candidates = self._model.extract_candidates(
-                state["current_message"], state["answer"]
-            )
+            candidates = self._model.extract_candidates(state["current_message"])
             # observed_at 表示应用实际观察到用户表达的时间，source_thread_id
             # 表示证据来自哪个会话。它们与 Mem0 自动生成的 created_at 不同：
             # created_at 只是文档首次落库时间，不能冒充用户表达时间。

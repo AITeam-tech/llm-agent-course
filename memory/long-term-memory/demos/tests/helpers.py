@@ -15,6 +15,7 @@ from long_term_memory_demo.models import (
     MemoryCandidate,
     MemoryMutation,
     MemoryRecord,
+    MemoryStatus,
 )
 
 
@@ -114,6 +115,8 @@ class FakeAgentModel:
         messages: Sequence[BaseMessage],
         memories: Sequence[MemoryRecord],
         business_result: str | None,
+        memory_status: MemoryStatus,
+        memory_events: Sequence[MemoryMutation],
     ) -> str:
         if business_result:
             return business_result
@@ -121,9 +124,7 @@ class FakeAgentModel:
             return "已参考：" + "；".join(item.text for item in memories)
         return "已收到"
 
-    def extract_candidates(
-        self, user_message: str, assistant_answer: str
-    ) -> list[MemoryCandidate]:
+    def extract_candidates(self, user_message: str) -> list[MemoryCandidate]:
         if "删除" in user_message and any(
             word in user_message for word in ("配送", "驿站", "取件")
         ):

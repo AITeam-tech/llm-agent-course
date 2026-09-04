@@ -13,7 +13,7 @@ from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 
 from .config import Settings
-from .models import MemoryCandidate, MemoryRecord
+from .models import MemoryCandidate, MemoryMutation, MemoryRecord, MemoryStatus
 
 MEMORY_KEY_DESCRIPTIONS = {
     "preference.clothing.color": "用户稳定的服装颜色偏好",
@@ -27,6 +27,10 @@ _MEMORY_KEY_PATTERN = re.compile(r"^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*)+$")
 _TRANSACTION_FACT = re.compile(
     r"(订单|退款|支付|物流|库存).{0,20}(状态|已经|已|未|成功|失败|完成|发货|到货)"
 )
+_EXPLICIT_MEMORY_CUE = re.compile(r"(我喜欢|我偏好|我的爱好|我习惯|请叫我|称呼我|记住我)")
+_UNVERIFIED_MEMORY_CLAIM = re.compile(
+    r"(?:好的[，,！!]?)?(?:我)?已(?:为您)?(?:记录|记住|保存)[^。！？\n]*[。！？]?"
+)
 
 
 class AgentModel(Protocol):
@@ -37,11 +41,11 @@ class AgentModel(Protocol):
         messages: Sequence[BaseMessage],
         memories: Sequence[MemoryRecord],
         business_result: str | None,
+        memory_status: MemoryStatus,
+        memory_events: Sequence[MemoryMutation],
     ) -> str: ...
 
-    def extract_candidates(
-        self, user_message: str, assistant_answer: str
-    ) -> list[MemoryCandidate]: ...
+    def extract_candidates(self, user_message: str) -> list[MemoryCandidate]: ...
 
 
 class QwenAgentModel:
@@ -61,11 +65,14 @@ class QwenAgentModel:
         messages: Sequence[BaseMessage],
         memories: Sequence[MemoryRecord],
         business_result: str | None,
+        memory_status: MemoryStatus,
+        memory_events: Sequence[MemoryMutation],
     ) -> str:
         """生成客服回答，并在 SystemMessage 中明确不同事实来源的权限。"""
 
         memory_context = _memory_context(memories)
         business_context = business_result or "未调用业务系统"
+        write_context = _memory_write_context(memory_status, memory_events)
         # Prompt 将长期偏好和实时业务结果分区展示。模型可以用偏好做个性化，
         # 但订单/支付/物流等事实只能引用业务工具结果，不能从记忆或对话猜测。
         system = SystemMessage(
@@ -75,19 +82,21 @@ class QwenAgentModel:
                 "只能依据下方业务系统结果；没有结果时必须说明无法确认。"
                 "当用户询问何时表达过某项偏好时，只能依据记忆证据中的‘用户表达时间’；"
                 "如果只有‘记忆首次保存时间’，必须明确它不等于原始表达时间，禁止根据"
-                "消息顺序猜测‘上一条消息’或编造时间。\n\n"
+                "消息顺序猜测‘上一条消息’或编造时间。只有本轮记忆处理结果明确显示保存成功，"
+                "才能告诉用户‘已记录’；没有保存或写入失败时禁止声称已经记录。\n\n"
                 f"长期记忆：\n{memory_context}\n\n"
-                f"业务系统结果：\n{business_context}"
+                f"业务系统结果：\n{business_context}\n\n"
+                f"本轮记忆处理结果：\n{write_context}"
             )
         )
         # 限制短期消息窗口，避免一个超长 thread 让 Prompt 无限增长；完整历史仍由
         # PostgresSaver 保存，需要时可以采用摘要等更精细的压缩策略。
         response = self._model.invoke([system, *list(messages)[-20:]])
-        return _message_text(response.content)
+        return _finalize_answer(
+            _message_text(response.content), memory_status, memory_events
+        )
 
-    def extract_candidates(
-        self, user_message: str, assistant_answer: str
-    ) -> list[MemoryCandidate]:
+    def extract_candidates(self, user_message: str) -> list[MemoryCandidate]:
         """从本轮用户表达中提取并校验长期记忆候选。"""
 
         # 这是“生成候选”而不是直接写库。模型输出随后还会经过 JSON 解析、
@@ -100,14 +109,15 @@ class QwenAgentModel:
             "从用户本轮表达中提取可跨会话复用的稳定用户信息或偏好。下面的 memory_key 只是示例，"
             "也可以根据用户表达创建新的、语义清晰的点号分隔 key（例如 preference.user.salutation）。\n"
             f"{allowed}\n\n"
-            "禁止保存订单、支付、退款、物流、库存状态，禁止保存客服回复中的推测，"
-            "禁止根据客服回复反推用户偏好。用户明确要求删除某项偏好时，action 返回 DELETE；"
+            "禁止保存订单、支付、退款、物流、库存状态或模型推测。用户明确说‘我喜欢’、"
+            "‘我偏好’、‘我的爱好’、‘请叫我’等稳定信息时必须提取，不得因为示例中没有对应 key 而忽略。"
+            "用户明确要求删除某项偏好时，action 返回 DELETE；"
             "新增或更正偏好时 action 返回 UPSERT。text 使用包含偏好类别的完整句子，"
             "例如‘用户的服装尺码偏好是 L 码’，不能只返回‘L’。没有候选时返回空数组。"
             "只返回 JSON，格式为："
             '{"memories":[{"memory_key":"...","action":"UPSERT|DELETE",'
             '"text":"UPSERT 时填写用户偏好，DELETE 时为空"}]}。\n\n'
-            f"用户消息：{user_message}\n客服回复：{assistant_answer}"
+            f"用户消息：{user_message}"
         )
         response = self._model.invoke(
             [
@@ -115,7 +125,56 @@ class QwenAgentModel:
                 HumanMessage(content=prompt),
             ]
         )
-        return _parse_candidates(_message_text(response.content))
+        candidates = _parse_candidates(_message_text(response.content))
+        if candidates or not _EXPLICIT_MEMORY_CUE.search(user_message):
+            return candidates
+        retry = self._model.invoke(
+            [
+                SystemMessage(content="你是长期记忆候选提取器，只输出合法 JSON。"),
+                HumanMessage(
+                    content=prompt
+                    + "\n用户已经明确表达了稳定信息。上次未提取到候选，请重新提取，禁止返回空数组。"
+                ),
+            ]
+        )
+        return _parse_candidates(_message_text(retry.content))
+
+
+def _memory_write_context(
+    status: MemoryStatus, events: Sequence[MemoryMutation]
+) -> str:
+    changed = [item for item in events if item.event in {"ADD", "UPDATE", "DELETE"}]
+    if changed:
+        details = "、".join(f"{item.event}:{item.memory_key}" for item in changed)
+        return f"成功（{details}）"
+    if status == "write_degraded":
+        return "失败，本轮信息没有确认保存"
+    if events and all(item.event == "NOOP" for item in events):
+        return "内容与已有记忆相同，无需更新"
+    return "本轮没有可保存的长期记忆"
+
+
+def _finalize_answer(
+    answer: str, status: MemoryStatus, events: Sequence[MemoryMutation]
+) -> str:
+    """用真实持久化结果约束回答中的记忆确认，避免模型虚报成功。"""
+
+    changed = [item for item in events if item.event in {"ADD", "UPDATE", "DELETE"}]
+    cleaned = _UNVERIFIED_MEMORY_CLAIM.sub("", answer).strip()
+    if changed:
+        if any(item.event == "DELETE" for item in changed):
+            confirmation = "相关长期记忆已删除。"
+        else:
+            confirmation = "这项信息已记录到长期记忆。"
+        return f"{cleaned}\n\n{confirmation}" if cleaned else confirmation
+
+    if status == "write_degraded":
+        suffix = "长期记忆保存失败，本轮没有确认记录成功。"
+        return f"{cleaned}\n\n{suffix}" if cleaned else suffix
+    if events and all(item.event == "NOOP" for item in events):
+        suffix = "这项信息已存在于长期记忆中，无需重复保存。"
+        return f"{cleaned}\n\n{suffix}" if cleaned else suffix
+    return cleaned or "已了解，但本轮没有生成可保存的长期记忆。"
 
 
 def _memory_context(memories: Sequence[MemoryRecord]) -> str:

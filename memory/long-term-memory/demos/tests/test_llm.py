@@ -1,5 +1,10 @@
-from long_term_memory_demo.llm import _memory_context, _parse_candidates
-from long_term_memory_demo.models import MemoryRecord
+from long_term_memory_demo.llm import (
+    _memory_context,
+    _memory_write_context,
+    _finalize_answer,
+    _parse_candidates,
+)
+from long_term_memory_demo.models import MemoryMutation, MemoryRecord
 
 
 def test_candidate_parser_accepts_preferences_and_delete_actions():
@@ -78,3 +83,31 @@ def test_memory_context_does_not_treat_created_at_as_observation_time():
 
     assert "记忆首次保存时间=2026年08月18日 20:00:00（北京时间）" in context
     assert "不等于原始表达时间" in context
+
+
+def test_memory_write_context_only_confirms_real_mutations():
+    assert "成功" in _memory_write_context(
+        "written",
+        [MemoryMutation("mem-1", "preference.sports.activity", "ADD")],
+    )
+    assert "没有确认保存" in _memory_write_context("write_degraded", [])
+    assert "没有可保存" in _memory_write_context("no_change", [])
+
+
+def test_final_answer_removes_unverified_memory_claim():
+    assert "已记录" not in _finalize_answer(
+        "已记录您喜欢打羽毛球。", "no_change", []
+    )
+    assert "没有生成可保存" in _finalize_answer(
+        "已记录您喜欢打羽毛球。", "no_change", []
+    )
+
+
+def test_final_answer_confirms_actual_memory_write():
+    answer = _finalize_answer(
+        "羽毛球是一项很好的运动。",
+        "written",
+        [MemoryMutation("mem-1", "preference.sport.activity", "ADD")],
+    )
+
+    assert "已记录到长期记忆" in answer
