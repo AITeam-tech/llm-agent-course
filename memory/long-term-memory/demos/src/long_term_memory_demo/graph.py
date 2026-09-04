@@ -171,6 +171,9 @@ class LongTermMemoryChat:
     def _write_memory(self, state: LongTermMemoryState) -> dict[str, Any]:
         """从本轮表达提取候选，并执行去重、更新或删除。"""
 
+        # 已命中业务工具的订单、支付、物流等请求不参与长期记忆提取。
+        if state.get("business_result") is not None:
+            return {"memory_status": "no_change", "memory_events": []}
         try:
             candidates = self._model.extract_candidates(state["current_message"])
             # observed_at 表示应用实际观察到用户表达的时间，source_thread_id

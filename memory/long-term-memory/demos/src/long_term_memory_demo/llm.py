@@ -20,6 +20,9 @@ MEMORY_KEY_DESCRIPTIONS = {
     "preference.clothing.size": "用户当前常用的服装尺码",
     "preference.delivery.method": "用户稳定的配送或取件偏好",
     "preference.food.spicy": "用户对辣味的稳定偏好",
+    "preference.food.category": "用户稳定偏好的食物类别",
+    "preference.sports.activity": "用户稳定喜欢的体育活动",
+    "preference.user.salutation": "用户希望被如何称呼",
 }
 
 _MEMORY_KEY_PATTERN = re.compile(r"^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*)+$")
@@ -27,7 +30,6 @@ _MEMORY_KEY_PATTERN = re.compile(r"^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*)+$")
 _TRANSACTION_FACT = re.compile(
     r"(订单|退款|支付|物流|库存).{0,20}(状态|已经|已|未|成功|失败|完成|发货|到货)"
 )
-_EXPLICIT_MEMORY_CUE = re.compile(r"(我喜欢|我偏好|我的爱好|我习惯|请叫我|称呼我|记住我)")
 _UNVERIFIED_MEMORY_CLAIM = re.compile(
     r"(?:好的[，,！!]?)?(?:我)?已(?:为您)?(?:记录|记住|保存)[^。！？\n]*[。！？]?"
 )
@@ -114,6 +116,8 @@ class QwenAgentModel:
             "用户明确要求删除某项偏好时，action 返回 DELETE；"
             "新增或更正偏好时 action 返回 UPSERT。text 使用包含偏好类别的完整句子，"
             "例如‘用户的服装尺码偏好是 L 码’，不能只返回‘L’。没有候选时返回空数组。"
+            "口语化的简短表达仍需按语义判断，例如‘我爱吃菜’表示稳定饮食偏好，应提取为："
+            '{"memory_key":"preference.food.category","action":"UPSERT","text":"用户爱吃蔬菜"}。'
             "只返回 JSON，格式为："
             '{"memories":[{"memory_key":"...","action":"UPSERT|DELETE",'
             '"text":"UPSERT 时填写用户偏好，DELETE 时为空"}]}。\n\n'
@@ -126,14 +130,15 @@ class QwenAgentModel:
             ]
         )
         candidates = _parse_candidates(_message_text(response.content))
-        if candidates or not _EXPLICIT_MEMORY_CUE.search(user_message):
+        if candidates:
             return candidates
         retry = self._model.invoke(
             [
                 SystemMessage(content="你是长期记忆候选提取器，只输出合法 JSON。"),
                 HumanMessage(
                     content=prompt
-                    + "\n用户已经明确表达了稳定信息。上次未提取到候选，请重新提取，禁止返回空数组。"
+                    + "\n上次没有提取到候选。请重新审查是否遗漏了语义上明确、可跨会话复用的稳定信息；"
+                    "不要依赖固定关键词。如果确实没有，仍返回空数组。"
                 ),
             ]
         )

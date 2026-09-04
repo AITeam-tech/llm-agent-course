@@ -1,4 +1,7 @@
+from types import SimpleNamespace
+
 from long_term_memory_demo.llm import (
+    QwenAgentModel,
     _memory_context,
     _memory_write_context,
     _finalize_answer,
@@ -50,6 +53,27 @@ def test_candidate_parser_accepts_single_character_size():
 
     assert len(result) == 1
     assert result[0].text == "L"
+
+
+def test_candidate_extraction_retries_empty_result_without_keyword_rules():
+    responses = iter(
+        [
+            SimpleNamespace(content='{"memories":[]}'),
+            SimpleNamespace(
+                content=(
+                    '{"memories":[{"memory_key":"preference.food.vegetable",'
+                    '"action":"UPSERT","text":"用户爱吃蔬菜"}]}'
+                )
+            ),
+        ]
+    )
+    model = QwenAgentModel.__new__(QwenAgentModel)
+    model._model = SimpleNamespace(invoke=lambda messages: next(responses))
+
+    result = model.extract_candidates("我爱吃菜")
+
+    assert len(result) == 1
+    assert result[0].memory_key == "preference.food.vegetable"
 
 
 def test_memory_context_uses_observation_evidence():
