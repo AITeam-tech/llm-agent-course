@@ -27,6 +27,16 @@ def test_candidate_parser_rejects_transaction_facts():
     assert result == []
 
 
+def test_candidate_parser_accepts_custom_stable_preference_key():
+    result = _parse_candidates(
+        '{"memories":[{"memory_key":"preference.user.salutation",'
+        '"action":"UPSERT","text":"以后请称呼我为王先生"}]}'
+    )
+
+    assert len(result) == 1
+    assert result[0].memory_key == "preference.user.salutation"
+
+
 def test_candidate_parser_accepts_single_character_size():
     result = _parse_candidates(
         '{"memories":[{"memory_key":"preference.clothing.size",'

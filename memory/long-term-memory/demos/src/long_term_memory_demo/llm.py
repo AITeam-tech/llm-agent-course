@@ -15,12 +15,14 @@ from langchain_openai import ChatOpenAI
 from .config import Settings
 from .models import MemoryCandidate, MemoryRecord
 
-ALLOWED_MEMORY_KEYS = {
+MEMORY_KEY_DESCRIPTIONS = {
     "preference.clothing.color": "用户稳定的服装颜色偏好",
     "preference.clothing.size": "用户当前常用的服装尺码",
     "preference.delivery.method": "用户稳定的配送或取件偏好",
     "preference.food.spicy": "用户对辣味的稳定偏好",
 }
+
+_MEMORY_KEY_PATTERN = re.compile(r"^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*)+$")
 
 _TRANSACTION_FACT = re.compile(
     r"(订单|退款|支付|物流|库存).{0,20}(状态|已经|已|未|成功|失败|完成|发货|到货)"
@@ -86,16 +88,17 @@ class QwenAgentModel:
     def extract_candidates(
         self, user_message: str, assistant_answer: str
     ) -> list[MemoryCandidate]:
-        """从本轮用户表达中提取受白名单约束的长期偏好候选。"""
+        """从本轮用户表达中提取并校验长期记忆候选。"""
 
         # 这是“生成候选”而不是直接写库。模型输出随后还会经过 JSON 解析、
-        # memory_key/action 白名单、文本长度和交易事实正则等确定性校验。
+        # memory_key/action 格式、文本长度和交易事实正则等确定性校验。
         allowed = "\n".join(
             f"- {key}: {description}"
-            for key, description in ALLOWED_MEMORY_KEYS.items()
+            for key, description in MEMORY_KEY_DESCRIPTIONS.items()
         )
         prompt = (
-            "从用户本轮表达中提取可跨会话复用的稳定偏好。只允许下面的 memory_key：\n"
+            "从用户本轮表达中提取可跨会话复用的稳定用户信息或偏好。下面的 memory_key 只是示例，"
+            "也可以根据用户表达创建新的、语义清晰的点号分隔 key（例如 preference.user.salutation）。\n"
             f"{allowed}\n\n"
             "禁止保存订单、支付、退款、物流、库存状态，禁止保存客服回复中的推测，"
             "禁止根据客服回复反推用户偏好。用户明确要求删除某项偏好时，action 返回 DELETE；"
@@ -193,7 +196,11 @@ def _parse_candidates(raw: str) -> list[MemoryCandidate]:
         memory_key = str(item.get("memory_key", "")).strip()
         action = str(item.get("action", "UPSERT")).strip().upper()
         text = str(item.get("text", "")).strip()
-        if memory_key not in ALLOWED_MEMORY_KEYS or action not in {"UPSERT", "DELETE"}:
+        if (
+            not 3 <= len(memory_key) <= 128
+            or not _MEMORY_KEY_PATTERN.fullmatch(memory_key)
+            or action not in {"UPSERT", "DELETE"}
+        ):
             continue
         if action == "UPSERT" and not 1 <= len(text) <= 300:
             continue
