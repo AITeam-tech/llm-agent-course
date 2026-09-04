@@ -55,14 +55,14 @@ def test_conflict_updates_same_memory_key():
     memory = FakeMemoryBackend()
     conversation = _chat(memory)
     conversation.chat(user_id="user-1", thread_id="a", message="我平时穿 L 码")
-    first_id = memory.list(user_id="user-1", memory_key="preference.clothing.size")[
+    first_id = memory.list(user_id="user-1", memory_key="preference.clothing.top.size")[
         0
     ].id
 
     result = conversation.chat(
         user_id="user-1", thread_id="b", message="我现在改穿 M 码"
     )
-    records = memory.list(user_id="user-1", memory_key="preference.clothing.size")
+    records = memory.list(user_id="user-1", memory_key="preference.clothing.top.size")
 
     assert len(records) == 1
     assert records[0].id == first_id

@@ -144,13 +144,14 @@ class FakeAgentModel:
                 MemoryCandidate(
                     memory_key="preference.clothing.color",
                     text="用户喜欢黑色衣服",
+                    liked_items=("黑色",),
                 )
             )
         size = self._SIZE.search(user_message)
         if size:
             candidates.append(
                 MemoryCandidate(
-                    memory_key="preference.clothing.size",
+                    memory_key="preference.clothing.top.size",
                     text=f"用户常穿 {size.group(1).upper()} 码",
                 )
             )

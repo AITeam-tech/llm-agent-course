@@ -14,7 +14,11 @@ from langchain_core.tools import tool
 from langchain_openai import ChatOpenAI
 
 from .config import Settings
-from .memory_keys import ALLOWED_MEMORY_KEYS, MEMORY_KEY_DESCRIPTIONS
+from .memory_keys import (
+    ACTIVE_MEMORY_KEYS,
+    COLLECTION_MEMORY_KEYS,
+    MEMORY_KEY_DESCRIPTIONS,
+)
 from .models import MemoryCandidate, MemoryMutation, MemoryRecord, MemoryStatus
 
 _MEMORY_KEY_PATTERN = re.compile(r"^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*)+$")
@@ -140,19 +144,20 @@ class QwenAgentModel:
             f"{allowed}\n\n"
             "禁止保存订单、支付、退款、物流、库存状态或模型推测。用户明确说‘我喜欢’、"
             "‘我偏好’、‘我的爱好’、‘请叫我’等稳定信息时，只要属于上述固定类别就必须提取。"
+            "preference.price.range 只表示跨商品类别的总体预算，单个品类或单次购物预算不要写入。"
             "用户明确要求删除某项偏好时，action 返回 DELETE；"
             "新增或更正偏好时 action 返回 UPSERT。text 使用包含偏好类别的完整句子，"
             "例如‘用户的服装尺码偏好是 L 码’，不能只返回‘L’。没有候选时返回空数组。"
-            "preference.food.category 是多值集合：UPSERT 时必须额外返回 liked_items 和 disliked_items，"
-            "两个数组只放本轮明确提到的食物名称；text 可概括本轮表达。"
+            "描述中注明‘可同时保存多项’的 key 是多值集合：UPSERT 时必须额外返回 liked_items 和 "
+            "disliked_items，两个数组只放本轮明确提到的项目；text 可概括本轮表达。"
             "例如‘我爱吃菜’应提取为："
             '{"memory_key":"preference.food.category","action":"UPSERT","text":"用户爱吃蔬菜",'
             '"liked_items":["蔬菜"],"disliked_items":[]}。'
             "只返回 JSON，格式为："
             '{"memories":[{"memory_key":"...","action":"UPSERT|DELETE",'
             '"text":"UPSERT 时填写用户偏好，DELETE 时为空",'
-            '"liked_items":["仅 food.category 使用"],'
-            '"disliked_items":["仅 food.category 使用"]}]}。\n\n'
+            '"liked_items":["仅多值集合 key 使用"],'
+            '"disliked_items":["仅多值集合 key 使用"]}]}。\n\n'
             f"用户消息：{user_message}"
         )
         response = self._model.invoke(
@@ -293,7 +298,7 @@ def _parse_candidates(raw: str) -> list[MemoryCandidate]:
         action = str(item.get("action", "UPSERT")).strip().upper()
         text = str(item.get("text", "")).strip()
         if (
-            memory_key not in ALLOWED_MEMORY_KEYS
+            memory_key not in ACTIVE_MEMORY_KEYS
             or not 3 <= len(memory_key) <= 128
             or not _MEMORY_KEY_PATTERN.fullmatch(memory_key)
             or action not in {"UPSERT", "DELETE"}
@@ -301,7 +306,7 @@ def _parse_candidates(raw: str) -> list[MemoryCandidate]:
             continue
         liked_items: tuple[str, ...] = ()
         disliked_items: tuple[str, ...] = ()
-        if memory_key == "preference.food.category" and action == "UPSERT":
+        if memory_key in COLLECTION_MEMORY_KEYS and action == "UPSERT":
             raw_liked = item.get("liked_items", [])
             raw_disliked = item.get("disliked_items", [])
             if not isinstance(raw_liked, list) or not isinstance(raw_disliked, list):

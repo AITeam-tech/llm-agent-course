@@ -14,7 +14,7 @@ def test_candidate_parser_accepts_preferences_and_delete_actions():
     result = _parse_candidates(
         """```json
         {"memories":[
-          {"memory_key":"preference.clothing.color","action":"UPSERT","text":"用户喜欢黑色衣服"},
+          {"memory_key":"preference.clothing.color","action":"UPSERT","text":"用户喜欢黑色衣服","liked_items":["黑色"],"disliked_items":[]},
           {"memory_key":"preference.delivery.method","action":"DELETE","text":""}
         ]}
         ```"""
@@ -29,7 +29,8 @@ def test_candidate_parser_accepts_preferences_and_delete_actions():
 def test_candidate_parser_rejects_transaction_facts():
     result = _parse_candidates(
         '{"memories":[{"memory_key":"preference.clothing.color",'
-        '"action":"UPSERT","text":"订单已经退款成功"}]}'
+        '"action":"UPSERT","text":"订单已经退款成功",'
+        '"liked_items":["黑色"],"disliked_items":[]}]}'
     )
 
     assert result == []
@@ -56,7 +57,7 @@ def test_candidate_parser_rejects_key_outside_fixed_schema():
 
 def test_candidate_parser_accepts_single_character_size():
     result = _parse_candidates(
-        '{"memories":[{"memory_key":"preference.clothing.size",'
+        '{"memories":[{"memory_key":"preference.clothing.top.size",'
         '"action":"UPSERT","text":"L"}]}'
     )
 
@@ -107,6 +108,15 @@ def test_candidate_parser_rejects_food_without_structured_items():
     assert result == []
 
 
+def test_candidate_parser_rejects_deprecated_generic_size_key():
+    result = _parse_candidates(
+        '{"memories":[{"memory_key":"preference.clothing.size",'
+        '"action":"UPSERT","text":"L"}]}'
+    )
+
+    assert result == []
+
+
 def test_business_query_is_selected_from_model_tool_call():
     class ToolCallingModel:
         def bind_tools(self, tools):
@@ -152,7 +162,7 @@ def test_memory_context_uses_observation_evidence():
             MemoryRecord(
                 id="mem-1",
                 text="用户的服装尺码偏好是 L 码",
-                memory_key="preference.clothing.size",
+                memory_key="preference.clothing.top.size",
                 observed_at="2026-08-18T12:00:00+00:00",
                 source_thread_id="session-a",
             )
@@ -169,7 +179,7 @@ def test_memory_context_does_not_treat_created_at_as_observation_time():
             MemoryRecord(
                 id="mem-1",
                 text="用户的服装尺码偏好是 L 码",
-                memory_key="preference.clothing.size",
+                memory_key="preference.clothing.top.size",
                 created_at="2026-08-18T12:00:00+00:00",
             )
         ]

@@ -75,9 +75,13 @@ class FakeMem0:
         self.items = {
             "mem-1": {
                 "id": "mem-1",
-                "memory": "用户喜欢黑色衣服",
+                "memory": "用户喜欢的服装颜色是黑色",
                 "user_id": "user-1",
-                "metadata": {"memory_key": "preference.clothing.color"},
+                "metadata": {
+                    "memory_key": "preference.clothing.color",
+                    "liked_items": ["黑色"],
+                    "disliked_items": [],
+                },
             }
         }
         self.updated = []
@@ -166,13 +170,14 @@ def test_apply_candidates_updates_existing_memory_key(tmp_path: Path):
             MemoryCandidate(
                 memory_key="preference.clothing.color",
                 text="用户喜欢白色衣服",
+                liked_items=("白色",),
             )
         ],
     )
 
     assert events[0].event == "UPDATE"
     assert events[0].id == "mem-1"
-    assert memory.updated[0][1] == "用户喜欢白色衣服"
+    assert memory.updated[0][1] == "用户喜欢的服装颜色是黑色、白色"
     assert client.refreshed_indices == ["long-term-memory-v1"]
 
 
@@ -290,9 +295,9 @@ def test_food_update_migrates_legacy_text_to_collection(tmp_path: Path):
             "用户的服装颜色偏好是蓝色",
         ),
         (
-            "preference.clothing.size",
+            "preference.clothing.top.size",
             "L",
-            "用户的服装尺码偏好是 L 码",
+            "用户的上衣尺码是 L 码",
         ),
         (
             "preference.delivery.method",
@@ -313,7 +318,7 @@ def test_memory_text_includes_category_context(memory_key, raw_text, expected):
 def test_memory_text_keeps_complete_user_sentence():
     assert (
         _normalize_memory_text(
-            "preference.clothing.size", "用户通常穿 XL 码"
+            "preference.clothing.top.size", "用户通常穿 XL 码"
         )
         == "用户通常穿 XL 码"
     )
@@ -328,7 +333,7 @@ def test_new_memory_stores_observation_evidence(tmp_path: Path):
         user_id="user-1",
         candidates=[
             MemoryCandidate(
-                memory_key="preference.clothing.size",
+                memory_key="preference.clothing.top.size",
                 text="L",
             )
         ],
