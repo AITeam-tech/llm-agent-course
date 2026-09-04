@@ -35,7 +35,7 @@ def test_candidate_parser_rejects_transaction_facts():
     assert result == []
 
 
-def test_candidate_parser_accepts_custom_stable_preference_key():
+def test_candidate_parser_accepts_allowed_salutation_key():
     result = _parse_candidates(
         '{"memories":[{"memory_key":"preference.user.salutation",'
         '"action":"UPSERT","text":"以后请称呼我为王先生"}]}'
@@ -43,6 +43,15 @@ def test_candidate_parser_accepts_custom_stable_preference_key():
 
     assert len(result) == 1
     assert result[0].memory_key == "preference.user.salutation"
+
+
+def test_candidate_parser_rejects_key_outside_fixed_schema():
+    result = _parse_candidates(
+        '{"memories":[{"memory_key":"preference.food.fruit",'
+        '"action":"UPSERT","text":"用户喜欢水果"}]}'
+    )
+
+    assert result == []
 
 
 def test_candidate_parser_accepts_single_character_size():
@@ -61,7 +70,7 @@ def test_candidate_extraction_retries_empty_result_without_keyword_rules():
             SimpleNamespace(content='{"memories":[]}'),
             SimpleNamespace(
                 content=(
-                    '{"memories":[{"memory_key":"preference.food.vegetable",'
+                    '{"memories":[{"memory_key":"preference.food.category",'
                     '"action":"UPSERT","text":"用户爱吃蔬菜"}]}'
                 )
             ),
@@ -73,7 +82,7 @@ def test_candidate_extraction_retries_empty_result_without_keyword_rules():
     result = model.extract_candidates("我爱吃菜")
 
     assert len(result) == 1
-    assert result[0].memory_key == "preference.food.vegetable"
+    assert result[0].memory_key == "preference.food.category"
 
 
 def test_business_query_is_selected_from_model_tool_call():

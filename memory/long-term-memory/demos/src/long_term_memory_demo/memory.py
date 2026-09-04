@@ -12,14 +12,8 @@ from elasticsearch import Elasticsearch
 from mem0 import Memory
 
 from .config import ConfigurationError, Settings
+from .memory_keys import ALLOWED_MEMORY_KEYS, MEMORY_TEXT_TEMPLATES
 from .models import MemoryCandidate, MemoryMutation, MemoryRecord
-
-_MEMORY_TEXT_TEMPLATES = {
-    "preference.clothing.color": "用户的服装颜色偏好是{value}",
-    "preference.clothing.size": "用户的服装尺码偏好是 {value}",
-    "preference.delivery.method": "用户的配送或取件偏好是{value}",
-    "preference.food.spicy": "用户的辣味偏好是{value}",
-}
 
 
 class MemoryUnavailableError(RuntimeError):
@@ -173,6 +167,10 @@ class Mem0MemoryStore:
         changed = False
         with self._lock:
             for candidate in candidates:
+                if candidate.memory_key not in ALLOWED_MEMORY_KEYS:
+                    raise ValueError(
+                        f"Unsupported memory_key: {candidate.memory_key}"
+                    )
                 # memory_key 是冲突更新键。用户把尺码从 L 改成 M 时更新原 ID，
                 # 而不是增加第二条互相矛盾的尺码记忆。
                 existing = self.list(
@@ -533,7 +531,7 @@ def _normalize_memory_text(memory_key: str, text: str) -> str:
         return value
     if memory_key == "preference.clothing.size" and not value.endswith("码"):
         value = f"{value} 码"
-    template = _MEMORY_TEXT_TEMPLATES.get(memory_key)
+    template = MEMORY_TEXT_TEMPLATES.get(memory_key)
     return template.format(value=value) if template else value
 
 

@@ -14,17 +14,8 @@ from langchain_core.tools import tool
 from langchain_openai import ChatOpenAI
 
 from .config import Settings
+from .memory_keys import ALLOWED_MEMORY_KEYS, MEMORY_KEY_DESCRIPTIONS
 from .models import MemoryCandidate, MemoryMutation, MemoryRecord, MemoryStatus
-
-MEMORY_KEY_DESCRIPTIONS = {
-    "preference.clothing.color": "用户稳定的服装颜色偏好",
-    "preference.clothing.size": "用户当前常用的服装尺码",
-    "preference.delivery.method": "用户稳定的配送或取件偏好",
-    "preference.food.spicy": "用户对辣味的稳定偏好",
-    "preference.food.category": "用户稳定偏好的食物类别",
-    "preference.sports.activity": "用户稳定喜欢的体育活动",
-    "preference.user.salutation": "用户希望被如何称呼",
-}
 
 _MEMORY_KEY_PATTERN = re.compile(r"^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*)+$")
 
@@ -138,17 +129,17 @@ class QwenAgentModel:
         """从本轮用户表达中提取并校验长期记忆候选。"""
 
         # 这是“生成候选”而不是直接写库。模型输出随后还会经过 JSON 解析、
-        # memory_key/action 格式、文本长度和交易事实正则等确定性校验。
+        # memory_key 白名单、action、文本长度和交易事实正则等确定性校验。
         allowed = "\n".join(
             f"- {key}: {description}"
             for key, description in MEMORY_KEY_DESCRIPTIONS.items()
         )
         prompt = (
-            "从用户本轮表达中提取可跨会话复用的稳定用户信息或偏好。下面的 memory_key 只是示例，"
-            "也可以根据用户表达创建新的、语义清晰的点号分隔 key（例如 preference.user.salutation）。\n"
+            "从用户本轮表达中提取可跨会话复用的稳定用户信息或偏好。memory_key 必须且只能从"
+            "下面的固定列表选择，禁止创建新 key。无法归入列表的信息不要保存。\n"
             f"{allowed}\n\n"
             "禁止保存订单、支付、退款、物流、库存状态或模型推测。用户明确说‘我喜欢’、"
-            "‘我偏好’、‘我的爱好’、‘请叫我’等稳定信息时必须提取，不得因为示例中没有对应 key 而忽略。"
+            "‘我偏好’、‘我的爱好’、‘请叫我’等稳定信息时，只要属于上述固定类别就必须提取。"
             "用户明确要求删除某项偏好时，action 返回 DELETE；"
             "新增或更正偏好时 action 返回 UPSERT。text 使用包含偏好类别的完整句子，"
             "例如‘用户的服装尺码偏好是 L 码’，不能只返回‘L’。没有候选时返回空数组。"
@@ -297,7 +288,8 @@ def _parse_candidates(raw: str) -> list[MemoryCandidate]:
         action = str(item.get("action", "UPSERT")).strip().upper()
         text = str(item.get("text", "")).strip()
         if (
-            not 3 <= len(memory_key) <= 128
+            memory_key not in ALLOWED_MEMORY_KEYS
+            or not 3 <= len(memory_key) <= 128
             or not _MEMORY_KEY_PATTERN.fullmatch(memory_key)
             or action not in {"UPSERT", "DELETE"}
         ):

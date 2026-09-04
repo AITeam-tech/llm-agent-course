@@ -175,6 +175,21 @@ def test_apply_candidates_updates_existing_memory_key(tmp_path: Path):
     assert client.refreshed_indices == ["long-term-memory-v1"]
 
 
+def test_apply_candidates_rejects_key_outside_fixed_schema(tmp_path: Path):
+    store = _store(tmp_path)
+
+    with pytest.raises(ValueError, match="Unsupported memory_key"):
+        store.apply_candidates(
+            user_id="user-1",
+            candidates=[
+                MemoryCandidate(
+                    memory_key="preference.food.fruit",
+                    text="用户喜欢水果",
+                )
+            ],
+        )
+
+
 @pytest.mark.parametrize(
     ("memory_key", "raw_text", "expected"),
     [
