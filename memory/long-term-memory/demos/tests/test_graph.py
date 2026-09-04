@@ -98,20 +98,20 @@ def test_natural_language_delete_removes_delivery_preference():
 def test_transaction_query_uses_business_tool_and_is_not_memorized():
     memory = FakeMemoryBackend()
     result = _chat(memory).chat(
-        user_id="user-1",
+        user_id="customer-1001",
         thread_id="order",
         message="订单 ORD-2026-002 已经退款了吗？",
     )
 
     assert "退款审核中" in result["answer"]
     assert result["recalled_memories"] == []
-    assert memory.list(user_id="user-1") == []
+    assert memory.list(user_id="customer-1001") == []
 
 
 def test_transaction_query_finds_yesterdays_shoes_without_order_id():
     memory = FakeMemoryBackend()
     result = _chat(memory).chat(
-        user_id="user-1",
+        user_id="customer-1001",
         thread_id="order",
         message="昨天买的鞋怎么还不发货？",
     )
@@ -119,7 +119,7 @@ def test_transaction_query_finds_yesterdays_shoes_without_order_id():
     assert "ORD-2026-003" in result["answer"]
     assert "商家尚未发货" in result["answer"]
     assert result["recalled_memories"] == []
-    assert memory.list(user_id="user-1") == []
+    assert memory.list(user_id="customer-1001") == []
 
 
 def test_memory_failures_are_reported_as_degraded_without_losing_answer():

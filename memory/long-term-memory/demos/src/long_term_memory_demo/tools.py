@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 
 TRANSACTION_KEYWORDS = (
     "订单",
@@ -18,6 +18,7 @@ TRANSACTION_KEYWORDS = (
 @dataclass(frozen=True)
 class OrderRecord:
     order_id: str
+    user_id: str
     product_name: str
     purchased_on: date
     status: str
@@ -30,10 +31,12 @@ class TeachingOrderTool:
 
     _ORDER_ID = re.compile(r"\bORD-[A-Z0-9-]+\b", re.IGNORECASE)
 
-    def __init__(self) -> None:
+    def __init__(self, *, today: date | None = None) -> None:
+        self._today = today or date.today()
         self._orders = {
             "ORD-2026-001": OrderRecord(
                 order_id="ORD-2026-001",
+                user_id="customer-1001",
                 product_name="黑色运动鞋",
                 purchased_on=date(2026, 9, 2),
                 status="已发货",
@@ -42,6 +45,7 @@ class TeachingOrderTool:
             ),
             "ORD-2026-002": OrderRecord(
                 order_id="ORD-2026-002",
+                user_id="customer-1001",
                 product_name="白色连衣裙",
                 purchased_on=date(2026, 9, 1),
                 status="售后处理中",
@@ -50,15 +54,16 @@ class TeachingOrderTool:
             ),
             "ORD-2026-003": OrderRecord(
                 order_id="ORD-2026-003",
+                user_id="customer-1001",
                 product_name="蓝色跑鞋",
-                purchased_on=date(2026, 9, 3),
+                purchased_on=self._today - timedelta(days=1),
                 status="待发货",
                 refund_status="未申请退款",
                 logistics_status="商家尚未发货",
             ),
         }
 
-    def query(self, message: str) -> str | None:
+    def query(self, message: str, *, user_id: str) -> str | None:
         if not any(keyword in message for keyword in TRANSACTION_KEYWORDS):
             return None
         match = self._ORDER_ID.search(message)
@@ -66,7 +71,8 @@ class TeachingOrderTool:
             matches = [
                 order
                 for order in self._orders.values()
-                if order.purchased_on == date(2026, 9, 3)
+                if order.user_id == user_id
+                and order.purchased_on == self._today - timedelta(days=1)
                 and "鞋" in order.product_name
             ]
             if len(matches) == 1:
@@ -80,7 +86,7 @@ class TeachingOrderTool:
             return "业务系统需要订单号，请用户提供类似 ORD-2026-001 的订单号。"
         order_id = match.group(0).upper()
         order = self._orders.get(order_id)
-        if order is None:
+        if order is None or order.user_id != user_id:
             return f"业务系统未找到订单 {order_id}。"
         return self._format_result(order)
 

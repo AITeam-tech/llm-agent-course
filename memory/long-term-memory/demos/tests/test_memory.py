@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from types import SimpleNamespace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import pytest
 from mem0.configs.base import MemoryConfig
@@ -261,10 +261,20 @@ def test_delete_rejects_another_user(tmp_path: Path):
 
 
 def test_order_tool_matches_yesterdays_shoes_without_order_id():
-    result = TeachingOrderTool().query("昨天买的鞋怎么还不发货？")
+    result = TeachingOrderTool(today=date(2026, 9, 4)).query(
+        "昨天买的鞋怎么还不发货？", user_id="customer-1001"
+    )
 
     assert "ORD-2026-003" in result
     assert "商家尚未发货" in result
+
+
+def test_order_tool_does_not_expose_another_users_order():
+    result = TeachingOrderTool(today=date(2026, 9, 4)).query(
+        "昨天买的鞋怎么还不发货？", user_id="customer-2002"
+    )
+
+    assert "ORD-2026-003" not in result
 
 
 def test_custom_knn_query_contains_user_and_expiration_filters(tmp_path: Path):

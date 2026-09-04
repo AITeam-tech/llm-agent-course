@@ -6,6 +6,7 @@
 - Python 版本为 3.11+，使用 `uv` 管理依赖。
 - LangGraph + PostgreSQL `PostgresSaver` 只负责短期会话状态；Mem0 OSS + Elasticsearch 只负责用户长期记忆。
 - 订单、支付、库存、物流和售后状态必须来自业务工具，禁止写入长期记忆。
+- 订单自然语言定位必须使用当前 `user_id` 限定候选范围，再按时间、商品等条件筛选；不得跨用户匹配订单。
 
 ## 配置和数据边界
 

@@ -117,7 +117,9 @@ class LongTermMemoryChat:
 
         # 订单、退款、物流等交易事实只能来自业务系统。此处直接跳过长期记忆，
         # 既减少无关向量查询，也避免偏好文本被误用为实时交易状态。
-        if self._order_tool.query(state["current_message"]) is not None:
+        if self._order_tool.query(
+            state["current_message"], user_id=state["user_id"]
+        ) is not None:
             return {"recalled_memories": [], "memory_status": "no_change"}
         try:
             memories = self._memory.search(
@@ -130,7 +132,11 @@ class LongTermMemoryChat:
     def _query_business(self, state: LongTermMemoryState) -> dict[str, Any]:
         """查询教学业务工具；无匹配订单问题时返回 None。"""
 
-        return {"business_result": self._order_tool.query(state["current_message"])}
+        return {
+            "business_result": self._order_tool.query(
+                state["current_message"], user_id=state["user_id"]
+            )
+        }
 
     def _generate_answer(self, state: LongTermMemoryState) -> dict[str, Any]:
         """把短期消息、召回偏好和业务事实一起交给回答模型。"""
