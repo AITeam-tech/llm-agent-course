@@ -15,6 +15,8 @@ class MemoryCandidate:
     text: str = ""
     action: Literal["UPSERT", "DELETE"] = "UPSERT"
     expires_at: datetime | None = None
+    liked_items: tuple[str, ...] = ()
+    disliked_items: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -28,6 +30,8 @@ class MemoryRecord:
     expires_at: str | None = None
     observed_at: str | None = None
     source_thread_id: str | None = None
+    liked_items: tuple[str, ...] = ()
+    disliked_items: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

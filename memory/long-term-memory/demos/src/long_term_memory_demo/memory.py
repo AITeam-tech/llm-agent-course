@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from threading import RLock
@@ -14,6 +15,12 @@ from mem0 import Memory
 from .config import ConfigurationError, Settings
 from .memory_keys import ALLOWED_MEMORY_KEYS, MEMORY_TEXT_TEMPLATES
 from .models import MemoryCandidate, MemoryMutation, MemoryRecord
+
+_FOOD_CATEGORY_KEY = "preference.food.category"
+_LEGACY_FOOD_PREFERENCE = re.compile(
+    r"^(?:用户)?(?P<negative>不)?(?:喜欢|爱)(?:吃)?(?P<items>.+)$"
+)
+_FoodPreferences = tuple[tuple[str, ...], tuple[str, ...]]
 
 
 class MemoryUnavailableError(RuntimeError):
@@ -196,6 +203,21 @@ class Mem0MemoryStore:
                             "Long-term memory deletion failed"
                         ) from exc
                     continue
+                food_preferences: _FoodPreferences | None = None
+                if candidate.memory_key == _FOOD_CATEGORY_KEY:
+                    primary = existing[0] if existing else None
+                    liked_items = primary.liked_items if primary else ()
+                    disliked_items = primary.disliked_items if primary else ()
+                    if primary and not liked_items and not disliked_items:
+                        liked_items, disliked_items = _legacy_food_preferences(
+                            primary.text
+                        )
+                    food_preferences = _merge_food_preference(
+                        liked_items,
+                        disliked_items,
+                        candidate.liked_items,
+                        candidate.disliked_items,
+                    )
                 expires_at = (
                     candidate.expires_at.astimezone(UTC).isoformat()
                     if candidate.expires_at
@@ -211,10 +233,15 @@ class Mem0MemoryStore:
                     metadata["source_thread_id"] = source_thread_id
                 if observed_at:
                     metadata["observed_at"] = observed_at.astimezone(UTC).isoformat()
+                if food_preferences is not None:
+                    metadata["liked_items"] = list(food_preferences[0])
+                    metadata["disliked_items"] = list(food_preferences[1])
                 # 不能只向量化“L”或“蓝色”这类短值。补充类别语义后，“我的尺码”
                 # 与“用户的服装尺码偏好是 L 码”才能获得稳定的相似度。
-                memory_text = _normalize_memory_text(
-                    candidate.memory_key, candidate.text
+                memory_text = (
+                    _food_memory_text(*food_preferences)
+                    if food_preferences is not None
+                    else _normalize_memory_text(candidate.memory_key, candidate.text)
                 )
                 try:
                     if existing:
@@ -222,6 +249,13 @@ class Mem0MemoryStore:
                         if (
                             primary.text == memory_text
                             and primary.expires_at == expires_at
+                            and (
+                                food_preferences is None
+                                or (
+                                    primary.liked_items == food_preferences[0]
+                                    and primary.disliked_items == food_preferences[1]
+                                )
+                            )
                         ):
                             # 内容未变化时保留原 observed_at，防止候选提取器从
                             # “我的尺码？”这类查询中重复抽取并篡改真实证据时间。
@@ -465,6 +499,8 @@ class Mem0MemoryStore:
             expires_at=payload.get("expires_at"),
             observed_at=payload.get("observed_at"),
             source_thread_id=payload.get("source_thread_id"),
+            liked_items=_metadata_items(payload.get("liked_items")),
+            disliked_items=_metadata_items(payload.get("disliked_items")),
         )
 
     @staticmethod
@@ -482,6 +518,8 @@ class Mem0MemoryStore:
             expires_at=metadata.get("expires_at"),
             observed_at=metadata.get("observed_at"),
             source_thread_id=metadata.get("source_thread_id"),
+            liked_items=_metadata_items(metadata.get("liked_items")),
+            disliked_items=_metadata_items(metadata.get("disliked_items")),
         )
 
 
@@ -518,6 +556,8 @@ def _metadata_properties() -> dict[str, Any]:
         "expires_at": {"type": "date"},
         "observed_at": {"type": "date"},
         "source_thread_id": {"type": "keyword"},
+        "liked_items": {"type": "keyword"},
+        "disliked_items": {"type": "keyword"},
     }
 
 
@@ -533,6 +573,64 @@ def _normalize_memory_text(memory_key: str, text: str) -> str:
         value = f"{value} 码"
     template = MEMORY_TEXT_TEMPLATES.get(memory_key)
     return template.format(value=value) if template else value
+
+
+def _merge_food_preference(
+    liked_items: Sequence[str],
+    disliked_items: Sequence[str],
+    new_liked_items: Sequence[str],
+    new_disliked_items: Sequence[str],
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """将本轮饮食偏好合并到已有集合，并清除相反偏好。"""
+
+    if not new_liked_items and not new_disliked_items:
+        raise ValueError("Food preference requires liked or disliked items")
+    liked = list(dict.fromkeys(liked_items))
+    disliked = list(dict.fromkeys(disliked_items))
+    for item in new_liked_items:
+        if item in disliked:
+            disliked.remove(item)
+        if item not in liked:
+            liked.append(item)
+    for item in new_disliked_items:
+        if item in liked:
+            liked.remove(item)
+        if item not in disliked:
+            disliked.append(item)
+    return tuple(liked), tuple(disliked)
+
+
+def _food_memory_text(
+    liked_items: Sequence[str], disliked_items: Sequence[str]
+) -> str:
+    parts = []
+    if liked_items:
+        parts.append(f"用户喜欢吃{'、'.join(liked_items)}")
+    if disliked_items:
+        prefix = "用户不喜欢吃" if not parts else "不喜欢吃"
+        parts.append(f"{prefix}{'、'.join(disliked_items)}")
+    return "；".join(parts)
+
+
+def _legacy_food_preferences(text: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """读取新集合字段上线前的简单饮食偏好文本。"""
+
+    liked: list[str] = []
+    disliked: list[str] = []
+    for clause in re.split(r"[；;。]", text):
+        match = _LEGACY_FOOD_PREFERENCE.fullmatch(clause.strip())
+        if not match:
+            continue
+        target = disliked if match.group("negative") else liked
+        values = re.split(r"[、，,]|和|以及", match.group("items"))
+        target.extend(value.strip() for value in values if value.strip())
+    return tuple(dict.fromkeys(liked)), tuple(dict.fromkeys(disliked))
+
+
+def _metadata_items(value: Any) -> tuple[str, ...]:
+    if not isinstance(value, (list, tuple)):
+        return ()
+    return tuple(str(item) for item in value if str(item).strip())
 
 
 def _is_expired(value: str | None) -> bool:

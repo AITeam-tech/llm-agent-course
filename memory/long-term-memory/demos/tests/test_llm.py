@@ -71,7 +71,8 @@ def test_candidate_extraction_retries_empty_result_without_keyword_rules():
             SimpleNamespace(
                 content=(
                     '{"memories":[{"memory_key":"preference.food.category",'
-                    '"action":"UPSERT","text":"用户爱吃蔬菜"}]}'
+                    '"action":"UPSERT","text":"用户爱吃蔬菜",'
+                    '"liked_items":["蔬菜"],"disliked_items":[]}]}'
                 )
             ),
         ]
@@ -83,6 +84,27 @@ def test_candidate_extraction_retries_empty_result_without_keyword_rules():
 
     assert len(result) == 1
     assert result[0].memory_key == "preference.food.category"
+    assert result[0].liked_items == ("蔬菜",)
+
+
+def test_candidate_parser_accepts_mixed_food_preferences():
+    result = _parse_candidates(
+        '{"memories":[{"memory_key":"preference.food.category",'
+        '"action":"UPSERT","text":"用户喜欢螺蛳粉但不喜欢西瓜",'
+        '"liked_items":["螺蛳粉"],"disliked_items":["西瓜"]}]}'
+    )
+
+    assert result[0].liked_items == ("螺蛳粉",)
+    assert result[0].disliked_items == ("西瓜",)
+
+
+def test_candidate_parser_rejects_food_without_structured_items():
+    result = _parse_candidates(
+        '{"memories":[{"memory_key":"preference.food.category",'
+        '"action":"UPSERT","text":"用户喜欢西瓜"}]}'
+    )
+
+    assert result == []
 
 
 def test_business_query_is_selected_from_model_tool_call():

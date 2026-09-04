@@ -12,7 +12,7 @@ MEMORY_KEY_DESCRIPTIONS = {
     "preference.clothing.style": "用户偏好的服装风格",
     "preference.clothing.fit": "用户偏好的服装版型，例如宽松或修身",
     "preference.clothing.material": "用户偏好的服装材质",
-    "preference.food.category": "用户喜欢或不喜欢的食物类别",
+    "preference.food.category": "用户喜欢或不喜欢的食物集合，可同时保存多项",
     "preference.food.taste": "用户偏好的整体口味，例如清淡或偏甜",
     "preference.food.spicy": "用户对辣味的稳定偏好",
     "preference.sports.activity": "用户稳定喜欢的体育活动",

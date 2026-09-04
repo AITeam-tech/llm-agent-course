@@ -143,11 +143,16 @@ class QwenAgentModel:
             "用户明确要求删除某项偏好时，action 返回 DELETE；"
             "新增或更正偏好时 action 返回 UPSERT。text 使用包含偏好类别的完整句子，"
             "例如‘用户的服装尺码偏好是 L 码’，不能只返回‘L’。没有候选时返回空数组。"
-            "口语化的简短表达仍需按语义判断，例如‘我爱吃菜’表示稳定饮食偏好，应提取为："
-            '{"memory_key":"preference.food.category","action":"UPSERT","text":"用户爱吃蔬菜"}。'
+            "preference.food.category 是多值集合：UPSERT 时必须额外返回 liked_items 和 disliked_items，"
+            "两个数组只放本轮明确提到的食物名称；text 可概括本轮表达。"
+            "例如‘我爱吃菜’应提取为："
+            '{"memory_key":"preference.food.category","action":"UPSERT","text":"用户爱吃蔬菜",'
+            '"liked_items":["蔬菜"],"disliked_items":[]}。'
             "只返回 JSON，格式为："
             '{"memories":[{"memory_key":"...","action":"UPSERT|DELETE",'
-            '"text":"UPSERT 时填写用户偏好，DELETE 时为空"}]}。\n\n'
+            '"text":"UPSERT 时填写用户偏好，DELETE 时为空",'
+            '"liked_items":["仅 food.category 使用"],'
+            '"disliked_items":["仅 food.category 使用"]}]}。\n\n'
             f"用户消息：{user_message}"
         )
         response = self._model.invoke(
@@ -294,14 +299,42 @@ def _parse_candidates(raw: str) -> list[MemoryCandidate]:
             or action not in {"UPSERT", "DELETE"}
         ):
             continue
-        if action == "UPSERT" and not 1 <= len(text) <= 300:
+        liked_items: tuple[str, ...] = ()
+        disliked_items: tuple[str, ...] = ()
+        if memory_key == "preference.food.category" and action == "UPSERT":
+            raw_liked = item.get("liked_items", [])
+            raw_disliked = item.get("disliked_items", [])
+            if not isinstance(raw_liked, list) or not isinstance(raw_disliked, list):
+                continue
+            liked_items = _parse_memory_items(raw_liked)
+            disliked_items = _parse_memory_items(raw_disliked)
+            if not liked_items and not disliked_items:
+                continue
+            if set(liked_items) & set(disliked_items):
+                continue
+        elif action == "UPSERT" and not 1 <= len(text) <= 300:
+            continue
+        if action == "UPSERT" and len(text) > 300:
             continue
         # 即使模型违反 Prompt，也在应用层硬性拒绝订单、退款等业务状态进入记忆。
-        if action == "UPSERT" and _TRANSACTION_FACT.search(text):
+        candidate_content = " ".join((text, *liked_items, *disliked_items))
+        if action == "UPSERT" and _TRANSACTION_FACT.search(candidate_content):
             continue
         by_key[memory_key] = MemoryCandidate(
             memory_key=memory_key,
             text=text if action == "UPSERT" else "",
             action=action,
+            liked_items=liked_items,
+            disliked_items=disliked_items,
         )
     return list(by_key.values())
+
+
+def _parse_memory_items(values: list[Any]) -> tuple[str, ...]:
+    return tuple(
+        dict.fromkeys(
+            value
+            for raw in values[:20]
+            if 1 <= len(value := " ".join(str(raw).split())) <= 50
+        )
+    )

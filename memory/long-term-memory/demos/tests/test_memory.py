@@ -98,6 +98,7 @@ class FakeMem0:
     def update(self, memory_id, *, text, metadata):
         self.updated.append((memory_id, text, metadata))
         self.items[memory_id]["memory"] = text
+        self.items[memory_id]["metadata"] = metadata
 
     def add(self, text, *, user_id, metadata, infer):
         assert infer is False
@@ -188,6 +189,96 @@ def test_apply_candidates_rejects_key_outside_fixed_schema(tmp_path: Path):
                 )
             ],
         )
+
+
+def test_food_preferences_merge_multiple_liked_items(tmp_path: Path):
+    memory = FakeMem0()
+    memory.items = {}
+    store = _store(tmp_path, memory)
+
+    first = store.apply_candidates(
+        user_id="user-1",
+        candidates=[
+            MemoryCandidate(
+                memory_key="preference.food.category",
+                liked_items=("螺蛳粉",),
+            )
+        ],
+    )
+    second = store.apply_candidates(
+        user_id="user-1",
+        candidates=[
+            MemoryCandidate(
+                memory_key="preference.food.category",
+                liked_items=("西瓜",),
+            )
+        ],
+    )
+
+    record = store.list(user_id="user-1", memory_key="preference.food.category")[0]
+    assert first[0].event == "ADD"
+    assert second[0].event == "UPDATE"
+    assert second[0].id == first[0].id
+    assert record.text == "用户喜欢吃螺蛳粉、西瓜"
+    assert record.liked_items == ("螺蛳粉", "西瓜")
+
+
+def test_food_dislike_moves_item_out_of_liked_collection(tmp_path: Path):
+    memory = FakeMem0()
+    memory.items = {}
+    store = _store(tmp_path, memory)
+    store.apply_candidates(
+        user_id="user-1",
+        candidates=[
+            MemoryCandidate(
+                memory_key="preference.food.category",
+                liked_items=("螺蛳粉", "西瓜"),
+            )
+        ],
+    )
+
+    store.apply_candidates(
+        user_id="user-1",
+        candidates=[
+            MemoryCandidate(
+                memory_key="preference.food.category",
+                disliked_items=("西瓜",),
+            )
+        ],
+    )
+
+    record = store.list(user_id="user-1", memory_key="preference.food.category")[0]
+    assert record.text == "用户喜欢吃螺蛳粉；不喜欢吃西瓜"
+    assert record.liked_items == ("螺蛳粉",)
+    assert record.disliked_items == ("西瓜",)
+
+
+def test_food_update_migrates_legacy_text_to_collection(tmp_path: Path):
+    memory = FakeMem0()
+    memory.items = {
+        "food-old": {
+            "id": "food-old",
+            "memory": "用户喜欢吃螺蛳粉",
+            "user_id": "user-1",
+            "metadata": {"memory_key": "preference.food.category"},
+        }
+    }
+    store = _store(tmp_path, memory)
+
+    store.apply_candidates(
+        user_id="user-1",
+        candidates=[
+            MemoryCandidate(
+                memory_key="preference.food.category",
+                liked_items=("西瓜",),
+            )
+        ],
+    )
+
+    record = store.list(user_id="user-1", memory_key="preference.food.category")[0]
+    assert record.id == "food-old"
+    assert record.text == "用户喜欢吃螺蛳粉、西瓜"
+    assert record.liked_items == ("螺蛳粉", "西瓜")
 
 
 @pytest.mark.parametrize(
