@@ -48,6 +48,13 @@ venv/
 /tech-support-agent/frontend-app/out/
 /tech-support-agent/frontend-app/coverage/
 
+# Node.js artifacts from the course v5 reference implementation
+/node_modules/
+/coverage/
+/dist/
+/.local/
+/data/fine-tuning-bailian/generated/
+
 # Local editor and operating-system files
 .DS_Store
 .idea/

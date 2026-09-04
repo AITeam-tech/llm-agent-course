@@ -20,17 +20,22 @@ class QwenChatClient:
         self.model = model
         self.base_url = base_url.rstrip("/")
         self.system_prompt = system_prompt
+        # 当前请求的供应商真实用量；仅保存聚合数字，不保存消息正文。
+        self.last_usage: dict[str, int] = {}
 
     async def stream_reply(
         self, messages: list[dict[str, str]]
     ) -> AsyncGenerator[str, None]:
         payload = {
             "model": self.model,
-            "messages": [{"role": "system", "content": self.system_prompt}, *messages],
+            # 调用方已经将系统规则与上下文组织为完整 messages，避免出现两套系统提示词。
+            "messages": messages,
             "stream": True,
+            "stream_options": {"include_usage": True},
             "temperature": 0.4,
         }
         headers = {"Authorization": f"Bearer {self.api_key}"}
+        self.last_usage = {}
         try:
             async with httpx.AsyncClient(timeout=None) as client:
                 async with client.stream(
@@ -47,6 +52,13 @@ class QwenChatClient:
                             event: dict[str, Any] = json.loads(data)
                         except json.JSONDecodeError:
                             continue
+                        usage = event.get("usage")
+                        if isinstance(usage, dict):
+                            self.last_usage = {
+                                key: int(value)
+                                for key, value in usage.items()
+                                if isinstance(value, (int, float))
+                            }
                         delta = (event.get("choices") or [{}])[0].get("delta", {})
                         content = delta.get("content")
                         if content:

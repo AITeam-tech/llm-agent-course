@@ -1,0 +1,38 @@
+{
+  "name": "llm-agent-course-v5",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Course v5 reference implementation for an ecommerce voice agent.",
+  "scripts": {
+    "lesson14:demo": "tsx apps/voice-api/src/lesson14-tool-calling-demo.ts",
+    "lesson14:test": "vitest run packages/order-domain/src/order-service.test.ts packages/tool-runtime/src/order-tools.test.ts apps/voice-api/src/lesson14-tool-calling-demo.test.ts",
+    "lesson15:server": "tsx apps/voice-api/src/lesson15-mcp-server.ts",
+    "lesson15:voice": "tsx apps/voice-api/src/lesson15-voice-client.ts",
+    "lesson15:web": "tsx apps/voice-api/src/lesson15-web-client.ts",
+    "lesson15:test": "vitest run packages/mcp-commerce/src/mcp-commerce.test.ts",
+    "lesson16:demo": "tsx apps/voice-api/src/lesson16-skill-agent.ts",
+    "lesson16:test": "vitest run packages/skill-runtime/src/skill-runtime.test.ts apps/voice-api/src/lesson16-skill-agent.test.ts",
+    "lesson23:dataset": "tsx packages/fine-tuning/src/build-datasets.ts",
+    "lesson23:eval": "tsx packages/fine-tuning/src/offline-evaluate.ts",
+    "lesson23:test": "vitest run packages/fine-tuning/src/fine-tuning.test.ts",
+    "test:course-v5": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=20.11.0",
+    "npm": ">=10.2.0"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/client": "^2.0.0",
+    "@modelcontextprotocol/node": "^2.0.0",
+    "@modelcontextprotocol/server": "^2.0.0",
+    "zod": "^4.1.5"
+  },
+  "devDependencies": {
+    "@types/node": "^24.3.0",
+    "tsx": "^4.20.5",
+    "typescript": "^7.0.2",
+    "vitest": "^3.2.4"
+  }
+}

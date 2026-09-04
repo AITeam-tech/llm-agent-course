@@ -1,0 +1,50 @@
+[
+  {
+    "orderId": "O20260825001",
+    "customerId": "C1001",
+    "productName": "降噪蓝牙耳机",
+    "orderedAt": "2026-08-25T10:20:00+08:00",
+    "paidAt": "2026-08-25T10:21:00+08:00",
+    "status": "paid_waiting_shipment",
+    "statusText": "已付款，待发货",
+    "shipMode": "presale",
+    "expectedShipAt": "2026-08-28T18:00:00+08:00",
+    "logisticsCompany": null,
+    "trackingNo": null,
+    "warehouseNote": "预售批次正在调货",
+    "riskTag": "internal_presale_batch",
+    "settlementPrice": 32900
+  },
+  {
+    "orderId": "O20260824002",
+    "customerId": "C1001",
+    "productName": "机械键盘",
+    "orderedAt": "2026-08-24T15:03:00+08:00",
+    "paidAt": "2026-08-24T15:04:00+08:00",
+    "status": "shipped",
+    "statusText": "已发货",
+    "shipMode": "normal",
+    "expectedShipAt": "2026-08-25T18:00:00+08:00",
+    "logisticsCompany": "教学快递",
+    "trackingNo": "MOCK987654321",
+    "warehouseNote": "华东仓发出",
+    "riskTag": "none",
+    "settlementPrice": 59900
+  },
+  {
+    "orderId": "O20260823003",
+    "customerId": "C2002",
+    "productName": "智能手表",
+    "orderedAt": "2026-08-23T09:10:00+08:00",
+    "paidAt": "2026-08-23T09:11:00+08:00",
+    "status": "paid_waiting_shipment",
+    "statusText": "已付款，待发货",
+    "shipMode": "normal",
+    "expectedShipAt": "2026-08-24T18:00:00+08:00",
+    "logisticsCompany": null,
+    "trackingNo": null,
+    "warehouseNote": "地址复核中",
+    "riskTag": "address_review",
+    "settlementPrice": 129900
+  }
+]
