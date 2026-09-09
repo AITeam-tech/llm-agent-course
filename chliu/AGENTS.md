@@ -13,8 +13,8 @@ cd ..
 source .venv/bin/activate
 pip install -r requirements.txt
 cd chliu
-python -m context_course lesson07 --input /绝对路径/你的脱敏实测记录.json
-python -m context_course lesson08 --input /绝对路径/你的脱敏实测记录.json --report reports/token-comparison.json
+python -m context_course lesson07 --input testdata/voice-session.json
+python -m context_course lesson08 --input testdata/voice-session.json --report reports/token-comparison.json
 ```
 
 项目没有必需的在线服务或 API Key。测试输入只接受用户提供或实际运行导出的脱敏记录；不得在仓库中编造订单、会话、转写、工具结果或评测期望。`.env` 只用于本机可选配置，不得提交。

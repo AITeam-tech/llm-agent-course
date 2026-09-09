@@ -18,8 +18,8 @@
 运行：
 
 ```bash
-python -m context_course lesson07 --input /绝对路径/你的脱敏实测记录.json --history-limit 8
-python -m context_course lesson08 --input /绝对路径/你的脱敏实测记录.json --history-limit 8 --recent-window 4 --report /仓库外/报告.json
+python -m context_course lesson07 --input testdata/voice-session.json --history-limit 8
+python -m context_course lesson08 --input testdata/voice-session.json --history-limit 8 --recent-window 4 --report reports/token-comparison.json
 ```
 
-`lesson07` 会输出 `raw_messages`、`context_messages`、`context_snapshot` 和消息规模对比；`lesson08` 会在报告中输出 raw、ctx、裁剪后三份消息及两段 Token 差异。没有提供的订单、工具结果、usage、价格和验收结论不会由模块补全。`OrderLookupPort` 只是接入真实订单服务的接口；课程仓库不提供假的订单数据或假的查询服务。
+这里的 `testdata/voice-session.json` 是文件位置示例：请将你自己的脱敏会话记录放到该位置，文件仍然不会提交到仓库。`lesson07` 会输出 `raw_messages`、`context_messages`、`context_snapshot` 和消息规模对比；`lesson08` 会在报告中输出 raw、ctx、裁剪后三份消息及两段 Token 差异。没有提供的订单、工具结果、usage、价格和验收结论不会由模块补全。`OrderLookupPort` 只是接入真实订单服务的接口；课程仓库不提供假的订单数据或假的查询服务。
