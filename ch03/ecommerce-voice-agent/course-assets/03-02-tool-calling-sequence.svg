@@ -1,0 +1,250 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="4800" height="2500" viewBox="0 0 4800 2500" role="img" aria-labelledby="title desc">
+  <title id="title">一次查询如何完成</title>
+  <desc id="desc">展示用户问题经过模型选择工具、应用 Host 校验、交易或物流 HTTP 查询、最小字段工具结果，再由模型组织自然语言回复的完整时序；缺少物流单号时先追问。</desc>
+  <defs>
+    <filter id="shadow" x="-12%" y="-12%" width="124%" height="136%">
+      <feDropShadow dx="0" dy="16" stdDeviation="18" flood-color="#173C43" flood-opacity="0.10"/>
+    </filter>
+    <marker id="arrow" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="13" markerHeight="13" orient="auto-start-reverse">
+      <path d="M 0 0 L 12 6 L 0 12 z" fill="#7BBEB2"/>
+    </marker>
+    <marker id="arrowOrange" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="13" markerHeight="13" orient="auto-start-reverse">
+      <path d="M 0 0 L 12 6 L 0 12 z" fill="#D57C2C"/>
+    </marker>
+    <style>
+      text { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; letter-spacing: 0; }
+      .hero-kicker { font-size: 38px; font-weight: 600; fill: #8ED6C7; }
+      .hero-title { font-size: 104px; font-weight: 700; fill: #FFFFFF; }
+      .hero-sub { font-size: 42px; font-weight: 400; fill: #D7ECE8; }
+      .stage-no { font-size: 31px; font-weight: 750; fill: #FFFFFF; }
+      .stage-label { font-size: 25px; font-weight: 700; }
+      .card-title { font-size: 45px; font-weight: 700; fill: #173C43; }
+      .body { font-size: 30px; font-weight: 400; fill: #315B60; }
+      .body-strong { font-size: 31px; font-weight: 650; fill: #173C43; }
+      .goal-label { font-size: 23px; font-weight: 700; }
+      .goal-text { font-size: 28px; font-weight: 600; fill: #173C43; }
+      .pill-text { font-size: 25px; font-weight: 650; }
+      .footer-title { font-size: 40px; font-weight: 700; fill: #FFFFFF; }
+      .footer-step { font-size: 29px; font-weight: 650; fill: #173C43; }
+      .mono { font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; }
+    </style>
+  </defs>
+
+  <rect width="4800" height="2500" fill="#F3F8F8"/>
+  <rect x="0" y="440" width="4800" height="2060" fill="#F7FAFB"/>
+
+  <rect width="4800" height="440" fill="#0E3A43"/>
+  <rect x="164" y="82" width="12" height="270" rx="6" fill="#42B6A5"/>
+  <text x="220" y="105" class="hero-kicker">CH03 · 工具调用完整时序</text>
+  <text x="220" y="230" class="hero-title">一次查询如何完成</text>
+  <text x="220" y="328" class="hero-sub">模型决定“查什么”，应用决定“能不能查、怎么查”，接口结果决定“可以说什么”</text>
+
+  <g transform="translate(3710 86)">
+    <rect width="910" height="268" rx="24" fill="#145C63"/>
+    <line x1="54" y1="79" x2="218" y2="79" stroke="#9AD2C7" stroke-width="12" stroke-linecap="round" marker-end="url(#arrow)"/>
+    <text x="258" y="91" font-size="33" font-weight="650" fill="#FFFFFF">正常查询路径</text>
+    <line x1="54" y1="171" x2="218" y2="171" stroke="#F2B36F" stroke-width="10" stroke-dasharray="24 18" stroke-linecap="round" marker-end="url(#arrowOrange)"/>
+    <text x="258" y="183" font-size="33" font-weight="650" fill="#FFFFFF">缺参追问分支</text>
+  </g>
+
+  <path d="M 550 602 H 1194" fill="none" stroke="#9AD2C7" stroke-width="13" stroke-linecap="round" marker-end="url(#arrow)"/>
+  <path d="M 1290 602 H 1934" fill="none" stroke="#9AD2C7" stroke-width="13" stroke-linecap="round" marker-end="url(#arrow)"/>
+  <path d="M 2030 602 H 2674" fill="none" stroke="#9AD2C7" stroke-width="13" stroke-linecap="round" marker-end="url(#arrow)"/>
+  <path d="M 2770 602 H 3414" fill="none" stroke="#9AD2C7" stroke-width="13" stroke-linecap="round" marker-end="url(#arrow)"/>
+  <path d="M 3510 602 H 4154" fill="none" stroke="#9AD2C7" stroke-width="13" stroke-linecap="round" marker-end="url(#arrow)"/>
+
+  <g>
+    <circle cx="550" cy="602" r="55" fill="#3F9E95" stroke="#FFFFFF" stroke-width="11"/>
+    <text x="550" y="613" text-anchor="middle" class="stage-no">01</text>
+    <circle cx="1290" cy="602" r="55" fill="#4F86C6" stroke="#FFFFFF" stroke-width="11"/>
+    <text x="1290" y="613" text-anchor="middle" class="stage-no">02</text>
+    <circle cx="2030" cy="602" r="55" fill="#8A6CC9" stroke="#FFFFFF" stroke-width="11"/>
+    <text x="2030" y="613" text-anchor="middle" class="stage-no">03</text>
+    <circle cx="2770" cy="602" r="55" fill="#D57C2C" stroke="#FFFFFF" stroke-width="11"/>
+    <text x="2770" y="613" text-anchor="middle" class="stage-no">04</text>
+    <circle cx="3510" cy="602" r="55" fill="#B24D8F" stroke="#FFFFFF" stroke-width="11"/>
+    <text x="3510" y="613" text-anchor="middle" class="stage-no">05</text>
+    <circle cx="4250" cy="602" r="55" fill="#C94F5C" stroke="#FFFFFF" stroke-width="11"/>
+    <text x="4250" y="613" text-anchor="middle" class="stage-no">06</text>
+  </g>
+
+  <!-- 01 User -->
+  <g transform="translate(225 690)" filter="url(#shadow)">
+    <rect width="650" height="1060" rx="22" fill="#FFFFFF"/>
+    <path d="M 22 0 H 628 Q 650 0 650 22 V 28 H 0 V 22 Q 0 0 22 0" fill="#3F9E95"/>
+    <rect x="50" y="74" width="146" height="48" rx="24" fill="#DDF4EF"/>
+    <text x="123" y="107" text-anchor="middle" class="stage-label" fill="#237A72">用户输入</text>
+    <text x="50" y="198" class="card-title">提出业务问题</text>
+    <line x1="50" y1="244" x2="600" y2="244" stroke="#DCE9E8" stroke-width="3"/>
+    <text x="50" y="320" class="body-strong">“订单现在是什么状态？”</text>
+    <text x="50" y="380" class="body-strong">“物流进行到哪一步？”</text>
+    <text x="50" y="460" class="body">查询编号来自用户对话</text>
+    <text x="50" y="516" class="body">不能由模型自行补造</text>
+    <g transform="translate(50 612)">
+      <rect width="550" height="190" rx="17" fill="#EAF7F4"/>
+      <text x="28" y="48" class="goal-label" fill="#237A72">本阶段目标</text>
+      <text x="28" y="108" class="goal-text">明确要查的业务对象</text>
+      <text x="28" y="153" class="body">保留单号原始字符</text>
+    </g>
+    <rect x="50" y="886" width="318" height="64" rx="32" fill="#DDF4EF"/>
+    <text x="209" y="928" text-anchor="middle" class="pill-text" fill="#237A72">证据 · 用户原始输入</text>
+  </g>
+
+  <!-- 02 Model selects -->
+  <g transform="translate(965 690)" filter="url(#shadow)">
+    <rect width="650" height="1060" rx="22" fill="#FFFFFF"/>
+    <path d="M 22 0 H 628 Q 650 0 650 22 V 28 H 0 V 22 Q 0 0 22 0" fill="#4F86C6"/>
+    <rect x="50" y="74" width="146" height="48" rx="24" fill="#E5EFFA"/>
+    <text x="123" y="107" text-anchor="middle" class="stage-label" fill="#315F98">模型提议</text>
+    <text x="50" y="198" class="card-title">选择查询工具</text>
+    <line x1="50" y1="244" x2="600" y2="244" stroke="#DCE9E8" stroke-width="3"/>
+    <rect x="50" y="294" width="550" height="66" rx="13" fill="#EFF5FC"/>
+    <text x="75" y="337" font-size="24" fill="#315F98" class="mono">query_order_status</text>
+    <rect x="50" y="382" width="550" height="66" rx="13" fill="#EFF5FC"/>
+    <text x="75" y="425" font-size="24" fill="#315F98" class="mono">query_logistics_status</text>
+    <text x="50" y="508" class="body">输出 tool_calls</text>
+    <text x="50" y="564" class="body">携带工具名与参数</text>
+    <g transform="translate(50 612)">
+      <rect width="550" height="190" rx="17" fill="#EDF4FC"/>
+      <text x="28" y="48" class="goal-label" fill="#315F98">本阶段目标</text>
+      <text x="28" y="108" class="goal-text">决定查询哪套系统</text>
+      <text x="28" y="153" class="body">此时尚未执行查询</text>
+    </g>
+    <rect x="50" y="886" width="356" height="64" rx="32" fill="#E5EFFA"/>
+    <text x="228" y="928" text-anchor="middle" class="pill-text" fill="#315F98">产物 · name + arguments</text>
+  </g>
+
+  <!-- 03 Host validates -->
+  <g transform="translate(1705 690)" filter="url(#shadow)">
+    <rect width="650" height="1060" rx="22" fill="#FFFFFF"/>
+    <path d="M 22 0 H 628 Q 650 0 650 22 V 28 H 0 V 22 Q 0 0 22 0" fill="#8A6CC9"/>
+    <rect x="50" y="74" width="168" height="48" rx="24" fill="#F0EBFA"/>
+    <text x="134" y="107" text-anchor="middle" class="stage-label" fill="#654A9F">应用执行</text>
+    <text x="50" y="198" class="card-title">校验来源与 Schema</text>
+    <line x1="50" y1="244" x2="600" y2="244" stroke="#DCE9E8" stroke-width="3"/>
+    <text x="50" y="322" class="body">① 工具名在白名单</text>
+    <text x="50" y="382" class="body">② 单号来自用户</text>
+    <text x="50" y="442" class="body">③ 类型、长度与字符合法</text>
+    <rect x="50" y="490" width="550" height="80" rx="14" fill="#FFF0DF" stroke="#E8A35F" stroke-width="3"/>
+    <text x="325" y="541" text-anchor="middle" font-size="28" font-weight="700" fill="#934D17">缺 logistics_no？转入追问</text>
+    <g transform="translate(50 612)">
+      <rect width="550" height="190" rx="17" fill="#F3EFFB"/>
+      <text x="28" y="48" class="goal-label" fill="#654A9F">本阶段目标</text>
+      <text x="28" y="108" class="goal-text">只执行通过校验的调用</text>
+      <text x="28" y="153" class="body">权限掌握在应用 Host</text>
+    </g>
+    <rect x="50" y="886" width="354" height="64" rx="32" fill="#F0EBFA"/>
+    <text x="227" y="928" text-anchor="middle" class="pill-text" fill="#654A9F">产物 · 已验证调用请求</text>
+  </g>
+
+  <!-- 04 HTTP -->
+  <g transform="translate(2445 690)" filter="url(#shadow)">
+    <rect width="650" height="1060" rx="22" fill="#FFFFFF"/>
+    <path d="M 22 0 H 628 Q 650 0 650 22 V 28 H 0 V 22 Q 0 0 22 0" fill="#D57C2C"/>
+    <rect x="50" y="74" width="146" height="48" rx="24" fill="#FFF0DF"/>
+    <text x="123" y="107" text-anchor="middle" class="stage-label" fill="#9A551B">HTTP GET</text>
+    <text x="50" y="198" class="card-title">调用业务接口</text>
+    <line x1="50" y1="244" x2="600" y2="244" stroke="#DCE9E8" stroke-width="3"/>
+    <rect x="50" y="292" width="550" height="120" rx="15" fill="#FFF7EF"/>
+    <text x="76" y="334" font-size="25" font-weight="700" fill="#9A551B">交易系统</text>
+    <text x="76" y="378" font-size="22" class="mono" fill="#315B60">GET /api/orders/status</text>
+    <rect x="50" y="432" width="550" height="120" rx="15" fill="#FFF7EF"/>
+    <text x="76" y="474" font-size="25" font-weight="700" fill="#9A551B">物流系统</text>
+    <text x="76" y="518" font-size="22" class="mono" fill="#315B60">GET /api/logistics/status</text>
+    <g transform="translate(50 612)">
+      <rect width="550" height="190" rx="17" fill="#FFF4E8"/>
+      <text x="28" y="48" class="goal-label" fill="#9A551B">本阶段目标</text>
+      <text x="28" y="108" class="goal-text">取得本轮接口响应</text>
+      <text x="28" y="153" class="body">超时与错误也结构化</text>
+    </g>
+    <rect x="50" y="886" width="336" height="64" rx="32" fill="#FFF0DF"/>
+    <text x="218" y="928" text-anchor="middle" class="pill-text" fill="#9A551B">证据 · 原始业务响应</text>
+  </g>
+
+  <!-- 05 Tool result -->
+  <g transform="translate(3185 690)" filter="url(#shadow)">
+    <rect width="650" height="1060" rx="22" fill="#FFFFFF"/>
+    <path d="M 22 0 H 628 Q 650 0 650 22 V 28 H 0 V 22 Q 0 0 22 0" fill="#B24D8F"/>
+    <rect x="50" y="74" width="158" height="48" rx="24" fill="#F7E9F3"/>
+    <text x="129" y="107" text-anchor="middle" class="stage-label" fill="#87366E">tool 结果</text>
+    <text x="50" y="198" class="card-title">裁剪为最小字段</text>
+    <line x1="50" y1="244" x2="600" y2="244" stroke="#DCE9E8" stroke-width="3"/>
+    <text x="50" y="318" class="body mono">ok · mock · queried_at</text>
+    <text x="50" y="378" class="body mono">order_status</text>
+    <text x="50" y="438" class="body mono">logistics_status</text>
+    <text x="50" y="508" class="body">或返回结构化 error</text>
+    <text x="50" y="564" class="body">不附加位置、轨迹与时效</text>
+    <g transform="translate(50 612)">
+      <rect width="550" height="190" rx="17" fill="#FAEEF7"/>
+      <text x="28" y="48" class="goal-label" fill="#87366E">本阶段目标</text>
+      <text x="28" y="108" class="goal-text">把事实作为 tool 消息</text>
+      <text x="28" y="153" class="body">结果仅属于本轮调用</text>
+    </g>
+    <rect x="50" y="886" width="320" height="64" rx="32" fill="#F7E9F3"/>
+    <text x="210" y="928" text-anchor="middle" class="pill-text" fill="#87366E">产物 · 最小事实集合</text>
+  </g>
+
+  <!-- 06 Reply -->
+  <g transform="translate(3925 690)" filter="url(#shadow)">
+    <rect width="650" height="1060" rx="22" fill="#FFFFFF"/>
+    <path d="M 22 0 H 628 Q 650 0 650 22 V 28 H 0 V 22 Q 0 0 22 0" fill="#C94F5C"/>
+    <rect x="50" y="74" width="146" height="48" rx="24" fill="#FAE8EB"/>
+    <text x="123" y="107" text-anchor="middle" class="stage-label" fill="#973843">模型回复</text>
+    <text x="50" y="198" class="card-title">组织自然语言</text>
+    <line x1="50" y1="244" x2="600" y2="244" stroke="#DCE9E8" stroke-width="3"/>
+    <text x="50" y="322" class="body">复述接口返回的状态</text>
+    <text x="50" y="382" class="body">说明结果来自教学模拟</text>
+    <text x="50" y="442" class="body">查询失败时如实解释</text>
+    <text x="50" y="502" class="body">不推断缺失业务事实</text>
+    <g transform="translate(50 612)">
+      <rect width="550" height="190" rx="17" fill="#FCECEF"/>
+      <text x="28" y="48" class="goal-label" fill="#973843">本阶段目标</text>
+      <text x="28" y="108" class="goal-text">生成用户可读的回答</text>
+      <text x="28" y="153" class="body">每句话都能回溯到结果</text>
+    </g>
+    <rect x="50" y="886" width="328" height="64" rx="32" fill="#FAE8EB"/>
+    <text x="214" y="928" text-anchor="middle" class="pill-text" fill="#973843">产物 · 基于事实的回复</text>
+  </g>
+
+  <path d="M 2030 1762 V 1870" fill="none" stroke="#D57C2C" stroke-width="10" stroke-dasharray="22 16" stroke-linecap="round" marker-end="url(#arrowOrange)"/>
+
+  <g transform="translate(160 1885)">
+    <rect width="4480" height="440" rx="26" fill="#173C43"/>
+    <text x="70" y="78" class="footer-title">缺少物流单号时：先追问，再查询</text>
+    <rect x="3130" y="38" width="1250" height="72" rx="36" fill="#FFF0DF"/>
+    <text x="3755" y="85" text-anchor="middle" font-size="29" font-weight="700" fill="#934D17">仅有 order_no ≠ 已获得 logistics_no</text>
+
+    <g transform="translate(70 150)">
+      <rect width="830" height="172" rx="20" fill="#FFFFFF"/>
+      <circle cx="58" cy="55" r="30" fill="#8A6CC9"/>
+      <text x="58" y="66" text-anchor="middle" font-size="27" font-weight="750" fill="#FFFFFF">1</text>
+      <text x="110" y="64" class="footer-step">Host 发现参数缺失</text>
+      <text x="40" y="122" font-size="26" fill="#315B60" class="mono">logistics_no: missing</text>
+    </g>
+    <path d="M 920 236 H 1090" fill="none" stroke="#F2B36F" stroke-width="10" stroke-linecap="round" marker-end="url(#arrowOrange)"/>
+    <g transform="translate(1110 150)">
+      <rect width="830" height="172" rx="20" fill="#FFFFFF"/>
+      <circle cx="58" cy="55" r="30" fill="#D57C2C"/>
+      <text x="58" y="66" text-anchor="middle" font-size="27" font-weight="750" fill="#FFFFFF">2</text>
+      <text x="110" y="64" class="footer-step">模型向用户追问</text>
+      <text x="40" y="122" font-size="27" fill="#315B60">“请提供物流单号。”</text>
+    </g>
+    <path d="M 1960 236 H 2130" fill="none" stroke="#F2B36F" stroke-width="10" stroke-linecap="round" marker-end="url(#arrowOrange)"/>
+    <g transform="translate(2150 150)">
+      <rect width="830" height="172" rx="20" fill="#FFFFFF"/>
+      <circle cx="58" cy="55" r="30" fill="#3F9E95"/>
+      <text x="58" y="66" text-anchor="middle" font-size="27" font-weight="750" fill="#FFFFFF">3</text>
+      <text x="110" y="64" class="footer-step">用户补充有效单号</text>
+      <text x="40" y="122" font-size="26" fill="#315B60">原样保留字母、数字与连接符</text>
+    </g>
+    <path d="M 3000 236 H 3170" fill="none" stroke="#F2B36F" stroke-width="10" stroke-linecap="round" marker-end="url(#arrowOrange)"/>
+    <g transform="translate(3190 150)">
+      <rect width="1190" height="172" rx="20" fill="#DDF4EF"/>
+      <circle cx="58" cy="55" r="30" fill="#4F86C6"/>
+      <text x="58" y="66" text-anchor="middle" font-size="27" font-weight="750" fill="#FFFFFF">4</text>
+      <text x="110" y="64" class="footer-step">回到“模型选择工具”</text>
+      <text x="40" y="122" font-size="27" fill="#315B60">使用用户刚提供的 logistics_no 发起新调用</text>
+    </g>
+  </g>
+</svg>

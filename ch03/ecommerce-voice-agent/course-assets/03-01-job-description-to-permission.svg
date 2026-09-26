@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="4800" height="2500" viewBox="0 0 4800 2500" role="img" aria-labelledby="title desc">
+  <title id="title">从岗位说明书到开通权限</title>
+  <desc id="desc">展示第二讲用 Prompt 定义客服岗位，到第三讲由模型提议工具、应用校验并调用交易与物流系统，最终依据接口事实回复的过程。</desc>
+  <defs>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="18" stdDeviation="20" flood-color="#173C43" flood-opacity="0.10"/>
+    </filter>
+    <marker id="arrow" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="13" markerHeight="13" orient="auto-start-reverse">
+      <path d="M 0 0 L 12 6 L 0 12 z" fill="#7BBEB2"/>
+    </marker>
+    <style>
+      text { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; letter-spacing: 0; }
+      .hero-kicker { font-size: 38px; font-weight: 600; fill: #8ED6C7; }
+      .hero-title { font-size: 104px; font-weight: 700; fill: #FFFFFF; }
+      .hero-sub { font-size: 42px; font-weight: 400; fill: #D7ECE8; }
+      .stage-label { font-size: 27px; font-weight: 700; }
+      .card-title { font-size: 52px; font-weight: 700; fill: #173C43; }
+      .body { font-size: 34px; font-weight: 400; fill: #315B60; }
+      .body-strong { font-size: 34px; font-weight: 650; fill: #173C43; }
+      .goal-label { font-size: 25px; font-weight: 700; }
+      .goal-text { font-size: 32px; font-weight: 600; fill: #173C43; }
+      .pill-text { font-size: 28px; font-weight: 650; }
+      .footer-title { font-size: 43px; font-weight: 700; fill: #FFFFFF; }
+      .footer-label { font-size: 29px; font-weight: 700; fill: #8ED6C7; }
+      .footer-text { font-size: 31px; font-weight: 450; fill: #E2F1EF; }
+      .mono { font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; }
+    </style>
+  </defs>
+
+  <rect width="4800" height="2500" fill="#F3F8F8"/>
+  <rect x="0" y="440" width="4800" height="2060" fill="#F7FAFB"/>
+
+  <rect width="4800" height="440" fill="#0E3A43"/>
+  <rect x="164" y="82" width="12" height="270" rx="6" fill="#42B6A5"/>
+  <text x="220" y="105" class="hero-kicker">CH02 → CH03 · 从“会说”走向“查到再说”</text>
+  <text x="220" y="230" class="hero-title">从岗位说明书到开通权限</text>
+  <text x="220" y="328" class="hero-sub">Prompt 规定职责，应用 Host 掌握执行权，模型依据本轮接口事实组织回复</text>
+
+  <g transform="translate(3700 82)">
+    <rect width="920" height="278" rx="24" fill="#145C63"/>
+    <text x="54" y="66" font-size="28" font-weight="650" fill="#9ADFD3">关键分工</text>
+    <circle cx="92" cy="142" r="34" fill="#DDF4EF"/>
+    <text x="92" y="153" text-anchor="middle" font-size="32" font-weight="700" fill="#0E3A43">M</text>
+    <text x="150" y="151" font-size="34" font-weight="650" fill="#FFFFFF">模型：提议工具与组织语言</text>
+    <circle cx="92" cy="218" r="34" fill="#FFE7CE"/>
+    <text x="92" y="229" text-anchor="middle" font-size="27" font-weight="700" fill="#8A4915">H</text>
+    <text x="150" y="227" font-size="34" font-weight="650" fill="#FFFFFF">应用：校验、调用与返回结果</text>
+  </g>
+
+  <path d="M 590 608 H 1455" fill="none" stroke="#9AD2C7" stroke-width="14" stroke-linecap="round" marker-end="url(#arrow)"/>
+  <path d="M 1510 608 H 2375" fill="none" stroke="#9AD2C7" stroke-width="14" stroke-linecap="round" marker-end="url(#arrow)"/>
+  <path d="M 2430 608 H 3295" fill="none" stroke="#9AD2C7" stroke-width="14" stroke-linecap="round" marker-end="url(#arrow)"/>
+  <path d="M 3350 608 H 4215" fill="none" stroke="#9AD2C7" stroke-width="14" stroke-linecap="round" marker-end="url(#arrow)"/>
+
+  <g>
+    <circle cx="590" cy="608" r="57" fill="#3F9E95" stroke="#FFFFFF" stroke-width="12"/>
+    <text x="590" y="622" text-anchor="middle" font-size="35" font-weight="750" fill="#FFFFFF">02</text>
+    <circle cx="1510" cy="608" r="57" fill="#4F86C6" stroke="#FFFFFF" stroke-width="12"/>
+    <text x="1510" y="622" text-anchor="middle" font-size="33" font-weight="750" fill="#FFFFFF">03A</text>
+    <circle cx="2430" cy="608" r="57" fill="#8A6CC9" stroke="#FFFFFF" stroke-width="12"/>
+    <text x="2430" y="622" text-anchor="middle" font-size="33" font-weight="750" fill="#FFFFFF">03B</text>
+    <circle cx="3350" cy="608" r="57" fill="#D57C2C" stroke="#FFFFFF" stroke-width="12"/>
+    <text x="3350" y="622" text-anchor="middle" font-size="33" font-weight="750" fill="#FFFFFF">03C</text>
+    <circle cx="4270" cy="608" r="57" fill="#C94F5C" stroke="#FFFFFF" stroke-width="12"/>
+    <text x="4270" y="622" text-anchor="middle" font-size="33" font-weight="750" fill="#FFFFFF">03D</text>
+  </g>
+
+  <!-- Stage 1 -->
+  <g transform="translate(180 700)" filter="url(#shadow)">
+    <rect width="820" height="1120" rx="22" fill="#FFFFFF"/>
+    <path d="M 22 0 H 798 Q 820 0 820 22 V 28 H 0 V 22 Q 0 0 22 0" fill="#3F9E95"/>
+    <rect x="62" y="82" width="164" height="52" rx="26" fill="#DDF4EF"/>
+    <text x="144" y="117" text-anchor="middle" class="stage-label" fill="#237A72">第 02 讲</text>
+    <text x="62" y="218" class="card-title">写岗位说明书</text>
+    <line x1="62" y1="268" x2="758" y2="268" stroke="#DCE9E8" stroke-width="3"/>
+    <text x="62" y="350" class="body-strong">Prompt 定义客服职责</text>
+    <text x="62" y="420" class="body">规定角色、语气和边界</text>
+    <text x="62" y="482" class="body">告诉模型什么时候追问</text>
+    <text x="62" y="544" class="body">约束承诺与越权回答</text>
+    <g transform="translate(62 640)">
+      <rect width="696" height="210" rx="18" fill="#EAF7F4"/>
+      <text x="32" y="50" class="goal-label" fill="#237A72">本阶段目标</text>
+      <text x="32" y="111" class="goal-text">客服知道“应该怎么做”</text>
+      <text x="32" y="164" class="body">但还没有业务查询能力</text>
+    </g>
+    <rect x="62" y="930" width="368" height="68" rx="34" fill="#DDF4EF"/>
+    <text x="246" y="974" text-anchor="middle" class="pill-text" fill="#237A72">产物 · Prompt 职责边界</text>
+  </g>
+
+  <!-- Stage 2 -->
+  <g transform="translate(1100 700)" filter="url(#shadow)">
+    <rect width="820" height="1120" rx="22" fill="#FFFFFF"/>
+    <path d="M 22 0 H 798 Q 820 0 820 22 V 28 H 0 V 22 Q 0 0 22 0" fill="#4F86C6"/>
+    <rect x="62" y="82" width="172" height="52" rx="26" fill="#E5EFFA"/>
+    <text x="148" y="117" text-anchor="middle" class="stage-label" fill="#315F98">工具清单</text>
+    <text x="62" y="218" class="card-title">声明只读工具</text>
+    <line x1="62" y1="268" x2="758" y2="268" stroke="#DCE9E8" stroke-width="3"/>
+    <text x="62" y="350" class="body-strong">模型看到两个能力入口</text>
+    <rect x="62" y="392" width="696" height="72" rx="14" fill="#EFF5FC"/>
+    <text x="92" y="438" class="body mono" fill="#315F98">query_order_status</text>
+    <rect x="62" y="486" width="696" height="72" rx="14" fill="#EFF5FC"/>
+    <text x="92" y="532" class="body mono" fill="#315F98">query_logistics_status</text>
+    <text x="62" y="608" class="body">参数名称与类型写入 Schema</text>
+    <g transform="translate(62 640)">
+      <rect width="696" height="210" rx="18" fill="#EDF4FC"/>
+      <text x="32" y="50" class="goal-label" fill="#315F98">本阶段目标</text>
+      <text x="32" y="111" class="goal-text">模型能提出查询意图</text>
+      <text x="32" y="164" class="body">工具调用只是“申请执行”</text>
+    </g>
+    <rect x="62" y="930" width="400" height="68" rx="34" fill="#E5EFFA"/>
+    <text x="262" y="974" text-anchor="middle" class="pill-text" fill="#315F98">产物 · 工具名 + Schema</text>
+  </g>
+
+  <!-- Stage 3 -->
+  <g transform="translate(2020 700)" filter="url(#shadow)">
+    <rect width="820" height="1120" rx="22" fill="#FFFFFF"/>
+    <path d="M 22 0 H 798 Q 820 0 820 22 V 28 H 0 V 22 Q 0 0 22 0" fill="#8A6CC9"/>
+    <rect x="62" y="82" width="196" height="52" rx="26" fill="#F0EBFA"/>
+    <text x="160" y="117" text-anchor="middle" class="stage-label" fill="#654A9F">应用 Host</text>
+    <text x="62" y="218" class="card-title">校验查询请求</text>
+    <line x1="62" y1="268" x2="758" y2="268" stroke="#DCE9E8" stroke-width="3"/>
+    <text x="62" y="350" class="body-strong">执行前检查三件事</text>
+    <text x="62" y="420" class="body">① 工具是否在白名单</text>
+    <text x="62" y="482" class="body">② 单号是否来自用户</text>
+    <text x="62" y="544" class="body">③ 参数是否符合 Schema</text>
+    <g transform="translate(62 640)">
+      <rect width="696" height="210" rx="18" fill="#F3EFFB"/>
+      <text x="32" y="50" class="goal-label" fill="#654A9F">本阶段目标</text>
+      <text x="32" y="111" class="goal-text">守住权限与数据边界</text>
+      <text x="32" y="164" class="body">拒绝伪造单号和越权操作</text>
+    </g>
+    <rect x="62" y="930" width="432" height="68" rx="34" fill="#F0EBFA"/>
+    <text x="278" y="974" text-anchor="middle" class="pill-text" fill="#654A9F">产物 · 白名单 + 参数校验</text>
+  </g>
+
+  <!-- Stage 4 -->
+  <g transform="translate(2940 700)" filter="url(#shadow)">
+    <rect width="820" height="1120" rx="22" fill="#FFFFFF"/>
+    <path d="M 22 0 H 798 Q 820 0 820 22 V 28 H 0 V 22 Q 0 0 22 0" fill="#D57C2C"/>
+    <rect x="62" y="82" width="206" height="52" rx="26" fill="#FFF0DF"/>
+    <text x="165" y="117" text-anchor="middle" class="stage-label" fill="#9A551B">业务系统</text>
+    <text x="62" y="218" class="card-title">调用交易与物流</text>
+    <line x1="62" y1="268" x2="758" y2="268" stroke="#DCE9E8" stroke-width="3"/>
+    <text x="62" y="350" class="body-strong">应用发起只读 HTTP GET</text>
+    <text x="62" y="420" class="body">交易系统：查询订单状态</text>
+    <text x="62" y="482" class="body">物流系统：查询物流状态</text>
+    <text x="62" y="544" class="body">超时与错误转成结构化结果</text>
+    <g transform="translate(62 640)">
+      <rect width="696" height="210" rx="18" fill="#FFF4E8"/>
+      <text x="32" y="50" class="goal-label" fill="#9A551B">本阶段目标</text>
+      <text x="32" y="111" class="goal-text">拿到本轮可核对事实</text>
+      <text x="32" y="164" class="body">两个系统保持独立边界</text>
+    </g>
+    <rect x="62" y="930" width="382" height="68" rx="34" fill="#FFF0DF"/>
+    <text x="253" y="974" text-anchor="middle" class="pill-text" fill="#9A551B">产物 · 只读 HTTP 结果</text>
+  </g>
+
+  <!-- Stage 5 -->
+  <g transform="translate(3860 700)" filter="url(#shadow)">
+    <rect width="820" height="1120" rx="22" fill="#FFFFFF"/>
+    <path d="M 22 0 H 798 Q 820 0 820 22 V 28 H 0 V 22 Q 0 0 22 0" fill="#C94F5C"/>
+    <rect x="62" y="82" width="206" height="52" rx="26" fill="#FAE8EB"/>
+    <text x="165" y="117" text-anchor="middle" class="stage-label" fill="#973843">事实回复</text>
+    <text x="62" y="218" class="card-title">依据结果作答</text>
+    <line x1="62" y1="268" x2="758" y2="268" stroke="#DCE9E8" stroke-width="3"/>
+    <text x="62" y="350" class="body-strong">最小字段作为 tool 消息</text>
+    <text x="62" y="420" class="body">模型转成自然语言</text>
+    <text x="62" y="482" class="body">说明结果来自教学模拟</text>
+    <text x="62" y="544" class="body">失败时如实说明查询失败</text>
+    <g transform="translate(62 640)">
+      <rect width="696" height="210" rx="18" fill="#FCECEF"/>
+      <text x="32" y="50" class="goal-label" fill="#973843">本阶段目标</text>
+      <text x="32" y="111" class="goal-text">只说接口真实返回的内容</text>
+      <text x="32" y="164" class="body">不补写位置、原因或时效</text>
+    </g>
+    <rect x="62" y="930" width="366" height="68" rx="34" fill="#FAE8EB"/>
+    <text x="245" y="974" text-anchor="middle" class="pill-text" fill="#973843">产物 · 可核对自然语言</text>
+  </g>
+
+  <g transform="translate(160 1995)">
+    <rect width="4480" height="360" rx="26" fill="#173C43"/>
+    <text x="70" y="82" class="footer-title">权限真正落在应用层</text>
+    <line x1="70" y1="112" x2="2880" y2="112" stroke="#39646A" stroke-width="3"/>
+    <text x="70" y="174" class="footer-label">模型提议</text>
+    <text x="265" y="174" class="footer-text">选择工具 → 生成参数 → 读取 tool 结果 → 组织回复</text>
+    <text x="70" y="246" class="footer-label" fill="#FFC98D">应用执行</text>
+    <text x="265" y="246" class="footer-text">核对来源 → 验证 Schema → 调用白名单接口 → 裁剪字段</text>
+    <line x1="3040" y1="62" x2="3040" y2="298" stroke="#39646A" stroke-width="3"/>
+    <rect x="3140" y="70" width="104" height="104" rx="22" fill="#DDF4EF"/>
+    <path d="M 3176 119 v-10 a16 16 0 0 1 32 0 v10 M 3167 119 h50 v38 h-50 z" fill="none" stroke="#0E3A43" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="3280" y="116" font-size="30" font-weight="700" fill="#8ED6C7">能力升级的验收标准</text>
+    <text x="3280" y="176" font-size="37" font-weight="650" fill="#FFFFFF">模型可以“查”，但不能绕过应用边界</text>
+    <text x="3140" y="244" font-size="29" fill="#CDE4E1">最终回复必须能回溯到本轮接口结果</text>
+  </g>
+</svg>
