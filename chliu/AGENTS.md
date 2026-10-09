@@ -36,3 +36,4 @@ python -m context_course lesson08 --input testdata/voice-session.json --report r
 - `ContextPruner` 的命令行回放与线上接入应分开说明；`ConversationContext.build_messages()` 只调用构建器，不自动执行裁剪器。
 
 - 课程正文解释状态或筛选算法时，应给出连贯的输入事件、前后状态和结果解读；逐项裁剪示意必须与实际筛选顺序一致，并区分教学推演、结构检查与真实模型验收。
+- 描述“只有一个字段”等简化设计时，明确限定它承载的信息范围，并展示包含其他属性的最小结构，避免把字段职责混用误解为整个状态对象只有一个属性。
