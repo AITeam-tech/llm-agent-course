@@ -34,3 +34,5 @@ python -m context_course lesson08 --input testdata/voice-session.json --report r
 - `can_execute_pending_action()` 只检查动作对象与焦点、确认订单是否一致，不代表地址、权限、承运商规则等执行条件均已满足。
 - 报告的默认估算包含传入的完整对象；当前组织后与裁剪后对象含 `snapshot`。正文不得将该估算差值表述为实际模型输入 Token 或费用节省，比较请求规模时须对实际 `messages` 使用相同口径。
 - `ContextPruner` 的命令行回放与线上接入应分开说明；`ConversationContext.build_messages()` 只调用构建器，不自动执行裁剪器。
+
+- 课程正文解释状态或筛选算法时，应给出连贯的输入事件、前后状态和结果解读；逐项裁剪示意必须与实际筛选顺序一致，并区分教学推演、结构检查与真实模型验收。
