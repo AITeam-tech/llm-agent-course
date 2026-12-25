@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 650" role="img" aria-labelledby="title desc">
+  <title id="title">同一个已发货，下一步取决于用户要解决什么</title>
+  <desc id="desc">Agent 保留用户目标，查订单得到已发货后，根据证据和目标选择查物流、追问时间或直接答复。</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#f4fbf8"/><stop offset="1" stop-color="#eaf5f2"/></linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#163b43" flood-opacity=".12"/></filter>
+    <marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M0,0 L12,6 L0,12 Z" fill="#32736b"/></marker>
+  </defs>
+  <rect width="1200" height="650" rx="28" fill="url(#bg)"/>
+  <text x="62" y="62" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="30" font-weight="700" fill="#103c44">同一个“已发货”，下一步取决于用户要解决什么</text>
+  <text x="62" y="98" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="18" fill="#4c656b">先保留目标，再让证据决定动作。应用负责检查动作能否执行。</text>
+  <g filter="url(#shadow)">
+    <rect x="60" y="150" width="300" height="160" rx="20" fill="#ffffff" stroke="#b9dcd5" stroke-width="2"/>
+    <text x="90" y="190" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="17" font-weight="700" fill="#096e63">用户目标</text>
+    <text x="90" y="232" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="23" fill="#20343b">“这箱苹果周五要送人，</text>
+    <text x="90" y="268" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="23" fill="#20343b">你看现在怎么办？”</text>
+  </g>
+  <path d="M370 230 H490" stroke="#32736b" stroke-width="4" marker-end="url(#arrow)"/>
+  <g filter="url(#shadow)">
+    <rect x="510" y="150" width="300" height="160" rx="20" fill="#ffffff" stroke="#b9dcd5" stroke-width="2"/>
+    <text x="540" y="190" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="17" font-weight="700" fill="#096e63">应用执行查询</text>
+    <text x="540" y="241" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="28" font-weight="700" fill="#103c44">订单状态</text>
+    <text x="540" y="278" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="19" fill="#4c656b">当前证据：已发货</text>
+  </g>
+  <path d="M660 320 V370" stroke="#32736b" stroke-width="4" marker-end="url(#arrow)"/>
+  <g filter="url(#shadow)">
+    <rect x="250" y="390" width="700" height="190" rx="20" fill="#103c44"/>
+    <text x="290" y="432" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="18" font-weight="700" fill="#c5eee7">选择器看到的状态</text>
+    <text x="290" y="472" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="21" fill="#ffffff">目标：判断周五能否赶上　·　证据：订单已发货</text>
+    <rect x="290" y="505" width="185" height="45" rx="10" fill="#dff3ee"/>
+    <text x="382" y="534" text-anchor="middle" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="18" font-weight="700" fill="#103c44">查物流</text>
+    <rect x="505" y="505" width="185" height="45" rx="10" fill="#f4e5be"/>
+    <text x="597" y="534" text-anchor="middle" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="18" font-weight="700" fill="#5d4311">追问时间</text>
+    <rect x="720" y="505" width="185" height="45" rx="10" fill="#e0e7ea"/>
+    <text x="812" y="534" text-anchor="middle" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="18" font-weight="700" fill="#20343b">直接答复</text>
+  </g>
+</svg>
