@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 520" role="img" aria-labelledby="title desc">
+  <title id="title">预计送达时段与用户截止时间的比较</title>
+  <desc id="desc">物流预计周五 14 点到 18 点送达。用户截止时间分别为 12 点、16 点和 20 点，对应赶不上、有风险和大概率赶得上的建议。</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#fffaf1"/><stop offset="1" stop-color="#f2f8f6"/></linearGradient>
+    <marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M0,0 L12,6 L0,12 Z" fill="#32736b"/></marker>
+  </defs>
+  <rect width="1200" height="520" rx="28" fill="url(#bg)"/>
+  <text x="60" y="62" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="30" font-weight="700" fill="#103c44">预计送达时段与用户截止时间</text>
+  <text x="60" y="98" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="18" fill="#4c656b">物流只给出区间，结论取决于用户最晚什么时候必须拿到。</text>
+  <text x="60" y="158" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="17" font-weight="700" fill="#096e63">周五时间线</text>
+  <line x1="150" y1="220" x2="1050" y2="220" stroke="#85a8a1" stroke-width="4" marker-end="url(#arrow)"/>
+  <g font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="17" fill="#4c656b">
+    <text x="135" y="252">12 点</text><text x="430" y="252">14 点</text><text x="730" y="252">16 点</text><text x="1010" y="252">20 点</text>
+  </g>
+  <line x1="450" y1="185" x2="750" y2="185" stroke="#32736b" stroke-width="18" stroke-linecap="round"/>
+  <text x="600" y="173" text-anchor="middle" font-family="PingFang SC,Microsoft YaHei,sans-serif" font-size="17" font-weight="700" fill="#103c44">预计送达 14:00—18:00</text>
+  <g>
+    <circle cx="180" cy="220" r="11" fill="#b14b3b"/><line x1="180" y1="231" x2="180" y2="288" stroke="#b14b3b" stroke-width="3"/>
+    <circle cx="600" cy="220" r="11" fill="#b27a20"/><line x1="600" y1="231" x2="600" y2="288" stroke="#b27a20" stroke-width="3"/>
+    <circle cx="900" cy="220" r="11" fill="#32736b"/><line x1="900" y1="231" x2="900" y2="288" stroke="#32736b" stroke-width="3"/>
+  </g>
+  <g font-family="PingFang SC,Microsoft YaHei,sans-serif">
+    <rect x="60" y="310" width="330" height="145" rx="16" fill="#fff0ec" stroke="#efc7be"/>
+    <text x="85" y="348" font-size="19" font-weight="700" fill="#9c3f31">12 点必须带走</text>
+    <text x="85" y="384" font-size="17" fill="#4c656b">早于预计最早送达</text>
+    <text x="85" y="420" font-size="17" fill="#9c3f31">可能赶不上，建议备货</text>
+    <rect x="435" y="310" width="330" height="145" rx="16" fill="#fff8e8" stroke="#ecd9a4"/>
+    <text x="460" y="348" font-size="19" font-weight="700" fill="#7c5b12">16 点必须带走</text>
+    <text x="460" y="384" font-size="17" fill="#4c656b">落在预计送达区间内</text>
+    <text x="460" y="420" font-size="17" fill="#7c5b12">仍有风险，不能当保证</text>
+    <rect x="810" y="310" width="330" height="145" rx="16" fill="#eaf5f2" stroke="#b9dcd5"/>
+    <text x="835" y="348" font-size="19" font-weight="700" fill="#096e63">20 点必须带走</text>
+    <text x="835" y="384" font-size="17" fill="#4c656b">晚于预计最晚送达</text>
+    <text x="835" y="420" font-size="17" fill="#096e63">按目前预计应该赶得上</text>
+  </g>
+</svg>

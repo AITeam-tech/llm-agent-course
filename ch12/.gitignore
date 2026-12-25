@@ -1,0 +1,4 @@
+# 本地生成的离线阅读页、压缩包和 Python 缓存
+/lesson12/12-agent.html
+*.zip
+__pycache__/
