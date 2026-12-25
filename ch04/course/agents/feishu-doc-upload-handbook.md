@@ -40,23 +40,24 @@ LLM 自动补充：
 
 | 步骤 | 操作 | 命令 |
 |------|------|------|
-| 1 | 创建 Wiki 子节点 | `wiki +node-create --parent-node-token <token> --title "<章节标题>"` |
-| 2 | 写入 Markdown 内容 | `docs +create --doc-format markdown --title "<章节标题>" --content "$(cat <file.md>)"` |
+| 1 | 创建 Wiki 子节点（返回 `obj_token` 即文档 ID） | `wiki +node-create --parent-node-token <token> --title "<章节标题>" --format json` |
+| 2 | 用 overwrite 写入 Markdown 内容到 wiki 关联文档 | `docs +update --doc <obj_token> --command overwrite --doc-format markdown --content "$(cat <file.md>)"` |
 | 3 | 上传图片到文档末尾 | `docs +media-insert --doc <doc_id> --file <img_path> --width <w> --height <h>`（每张图一次） |
 | 4 | 用 str_replace 定位图片 | `docs +update --command str_replace --doc-format markdown --pattern "锚点前文本...锚点后文本" --content "锚点前文本\n\n![](图片URL)\n\n锚点后文本"` |
-| 5 | ASCII 图转 Mermaid | `docs +update --command str_replace --doc-format markdown --pattern "旧的\`\`\`text块" --content "新的\`\`\`mermaid块"` |
+| 5 | ASCII 图转 Mermaid 画布 | `docs +update --command block_replace --doc-format xml --block-id "doxcn..." --content '<whiteboard type="mermaid">...Mermaid代码...</whiteboard>'`（或 `overwrite` 全量覆盖） |
 | 6 | 保留特定 ASCII 图 | "本节导图"、"源码结构"等目录树不做转换，跳过 |
-| 7 | 清理末尾重复图片 | 末尾残留的 `![](media-insert-url)` 用 str_replace 删掉 |
+| 7 | 清理末尾重复图片 | 末尾残留的 `![](...)`（空 alt text）用 str_replace 删掉，保留 `![img-1](...)`（有 alt text 的已定位图片） |
 | 8 | 验证 | `docs +fetch --doc-format markdown` 对比内容、图片数量、mermaid 块数 |
 
 ### 关键规则（必须遵守）
 
-1. **图片定位用 str_replace，不用 block_move_after** — 在 markdown 模式下，用锚点文本前后包裹插入图片 URL
-2. **ASCII 图转换** — ` ```text ` 替换为 ` ```mermaid ` 即可，飞书自动渲染为画布，无需 `whiteboard +update`
-3. **保留 ASCII 的图** — "本节导图"、"源码结构"等目录树改回 ` ```text ` 不做转换
-4. **清理末尾图片** — 每张图片用 `media-insert` 上传后，文档末尾会残留，最后用 `str_replace` 批量删除
-5. **Unicode 引号** — 中文 `"` `"`（U+201C/U+201D）与 ASCII `"` 不同，用 Python 脚本传递字符串避免 bash 转义问题
-6. **先 fetch 再操作** — 每次操作前先 `docs +fetch` 获取最新内容，确保 pattern 能匹配
+1. **⚠️ 不要用 `docs +create`！** — `wiki +node-create` 返回的 `obj_token` 就是文档 ID。始终用 `docs +update --command overwrite` 向它写入内容。`docs +create` 创建的是独立文档，与 Wiki 无关
+2. **图片定位用 str_replace，不用 block_move_after** — 在 markdown 模式下，用锚点文本前后包裹插入图片 URL
+3. **ASCII 图转换** — 用 `block_replace` XML 模式直接创建 `<whiteboard type="mermaid">` 画布；或用 `overwrite` 全量覆盖触发自动渲染。不要用 `str_replace` 替换 ` ```text ` → ` ```mermaid `，不会触发渲染
+4. **保留 ASCII 的图** — "本节导图"、"源码结构"等目录树改回 ` ```text ` 不做转换
+5. **清理末尾图片区分 alt text** — 只删除空 `![](...)`（media-insert 残留），保留 `![img-1](...)`（已定位图片）
+6. **Unicode 引号** — 中文 `"` `"`（U+201C/U+201D）与 ASCII `"` 不同，用 Python 脚本传递字符串避免 bash 转义问题
+7. **先 fetch 再操作** — 每次操作前先 `docs +fetch` 获取最新内容，确保 pattern 能匹配
 
 ---
 
@@ -65,7 +66,7 @@ LLM 自动补充：
 ```
 本地 Markdown 文件
     │
-    ├── 1. 创建飞书文档 ──→ lark-cli docs +create --doc-format markdown
+    ├── 1. 创建 Wiki 子节点并用 overwrite 写入内容 ──→ wiki +node-create → docs +update --command overwrite
     │
     ├── 2. 上传截图图片 ──→ docs +media-insert（先上传到末尾，后期用 str_replace 定位）
     │
@@ -91,16 +92,19 @@ LLM 自动补充：
 ### 1.2 创建 Wiki 子节点并写入文档
 
 ```bash
-# 创建 Wiki 子节点（返回 doc_id）
+# 创建 Wiki 子节点（返回 obj_token —— 即 wiki 关联的文档 ID）
 lark-cli wiki +node-create \
   --parent-node-token "<parent_token>" \
   --title "10｜索引构建" \
   --format json
+# 输出示例：{"node_token":"...", "obj_token":"VYI3dGK9doMhJUx8m7Ecqo6lnOg"}
 
-# 创建飞书文档（从 Markdown 文件内容）
-lark-cli docs +create \
+# 用 overwrite 写入 Markdown 内容到 wiki 关联的文档
+# ⚠️ 不要用 docs +create！它会创建独立文档，与 wiki 无关
+lark-cli docs +update \
+  --doc "VYI3dGK9doMhJUx8m7Ecqo6lnOg" \
+  --command overwrite \
   --doc-format markdown \
-  --title "10｜索引构建" \
   --content "$(cat 10_索引构建.md)" \
   --format json
 ```
@@ -111,7 +115,9 @@ lark-cli docs +create \
 
 ### 2.1 初始写入
 
-使用 `docs +create --doc-format markdown` 可以将 Markdown 内容直接写入飞书文档。飞书会解析 Markdown 语法（标题、表格、列表、代码块等）并转换为飞书原生块。
+创建 Wiki 子节点后，使用 `docs +update --doc <obj_token> --command overwrite --doc-format markdown` 将 Markdown 内容写入与 Wiki 关联的文档。飞书会解析 Markdown 语法（标题、表格、列表、代码块等）并转换为飞书原生块。
+
+**⚠️ 关键陷阱：** `wiki +node-create` 返回的 `obj_token` 就是文档 ID。不要用 `docs +create` 创建新文档——它创建的是独立文档，不会出现在 Wiki 中。**始终使用 `docs +update --command overwrite` 向 `obj_token` 写入内容。**
 
 **注意：** 图片链接（`![](img/dify/xxx.png)`）不会被自动上传，飞书只会保留原始 URL 为文本链接，不会插入图片。需要后续单独上传图片。
 
@@ -293,7 +299,9 @@ grep -c 'download/authcode' feishu_markdown.md
 
 将 Markdown 中的 ASCII 图（`│├──└──` 等字符组成的流程图）转换为飞书画布可以大幅提升视觉效果。
 
-**推荐方案：** 在 markdown 模式下用 `str_replace` 将 ` ```text ` 代码块直接替换为 ` ```mermaid ` 代码块。飞书收到 ` ```mermaid ` 语法后会自动渲染为可编辑画布，**无需额外调用 `whiteboard +update`**。
+**推荐方案：** 使用 `block_replace` 在 XML 模式下直接将代码块替换为 `<whiteboard type="mermaid">` 元素（见 4.7），或使用 `overwrite` 全量覆盖文档（见 4.8）。**
+
+**⚠️ 关键陷阱：不要用 `str_replace` 在 markdown 模式下替换 ` ```text ` → ` ```mermaid `。**`str_replace` 和 `block_replace` 单独插入的 ` ```mermaid ` 代码块不会触发飞书自动渲染为画布，会保持为纯文本代码块。自动渲染只在文档创建或 `overwrite` 全量覆盖时发生。
 
 ### 4.2 Mermaid 转换示例
 
@@ -319,9 +327,10 @@ flowchart TD
 
 ### 4.3 批量转换命令
 
+**⚠️ 注意：** 以下使用 `str_replace` 替换 ` ```text ` → ` ```mermaid ` 的方法**不会触发飞书自动渲染**，结果仍是纯文本代码块。正确的做法见 4.7 和 4.8。
+
 ```bash
-# 先用 docs +fetch 获取当前文档的 markdown 内容
-# 找到 ```text 代码块，替换为 ```mermaid
+# ❌ 错误做法：str_replace 替换后不会自动渲染为画布
 lark-cli docs +update --doc "<doc_id>" \
   --command str_replace \
   --doc-format markdown \
@@ -347,7 +356,47 @@ lark-cli docs +update --doc "<doc_id>" \
 
 转换前先确认用户意图，或转换后用户可要求将特定图改回 ASCII。
 
-### 4.6 ASCII 图转换注意事项
+### 4.7 正确做法一：`block_replace` 直接创建 whiteboard 画布
+
+在 XML 模式下用 `block_replace` 将代码块直接替换为 `<whiteboard type="mermaid">` 元素，飞书会直接渲染为可编辑画布：
+
+```bash
+# 1. 先获取代码块的 block_id
+lark-cli docs +fetch --doc "<doc_id>" --detail with-ids
+
+# 2. 用 block_replace 替换为 whiteboard 画布
+lark-cli docs +update --doc "<doc_id>" \
+  --command block_replace \
+  --doc-format xml \
+  --block-id "doxcn..." \
+  --content '<whiteboard type="mermaid">flowchart TD
+    A["节点1"]
+    B["节点2"]
+    A --> B</whiteboard>'
+```
+
+**注意：** `--content` 参数中的内容直接是 XML 元素，不是 markdown 代码块。`<br/>` 用于换行。
+
+### 4.8 正确做法二：`overwrite` 全量覆盖文档
+
+当文档中 Mermaid 数量较多（4+ 个）时，使用 `overwrite` 全量覆盖文档，让飞书在解析 markdown 时自动将所有 ` ```mermaid ` 渲染为画布：
+
+```bash
+# 1. 先用本地 markdown 文件替换所有 ```text 为 ```mermaid
+sed 's/```text/```mermaid/g' source.md > converted.md
+
+# 2. 用 overwrite 全量写入，触发自动渲染
+lark-cli docs +update --doc "<doc_id>" \
+  --command overwrite \
+  --doc-format markdown \
+  --content "$(cat converted.md)" \
+  --format json
+```
+
+**优点：** 一次性处理所有 Mermaid 图，自动渲染为画布。
+**缺点：** 会覆盖文档全部文本内容，但已上传的图片文件（`file_token`）不会丢失，只需重新插入图片 URL。
+
+### 4.9 ASCII 图转换注意事项
 
 - **树形结构**（目录、思维导图）→ `flowchart TB` 或 `flowchart LR`
 - **流程步骤**（带箭头）→ `flowchart TD` / `flowchart LR`
@@ -449,6 +498,164 @@ lark-cli docs +update --doc "<doc_id>" \
 
 每次 `docs +update` 操作后文档的 `revision_id` 会递增。连续操作时，前一次操作的结果可能影响后一次操作的 pattern 匹配（如插入了图片会改变周围文本的布局）。建议每次操作后重新 fetch 确认最新内容。
 
+### 5.11 ⚠️ 严重错误：`docs +create` 创建的是独立文档，与 Wiki 无关
+
+**这是整个上传过程中最严重的错误，会导致文档看起来为空。**
+
+#### 现象
+
+创建 Wiki 子节点并写入内容后，用户在飞书 Wiki 中看到文档是空的（标题存在，但正文空白）。
+
+#### 根本原因
+
+| 命令 | 作用 | 与 Wiki 的关系 |
+|------|------|---------------|
+| `wiki +node-create` | 创建 Wiki 子节点，并返回 `obj_token`（关联的空白文档 ID） | ✅ Wiki 中可见 |
+| `docs +create` | 创建一个**全新的独立文档**，不关联任何 Wiki 节点 | ❌ 不在 Wiki 中 |
+| `docs +update --doc <obj_token> --command overwrite` | 向 Wiki 关联的文档写入内容 | ✅ Wiki 中可见 |
+
+`wiki +node-create` 执行后，飞书会自动创建一个空白文档并关联到该 Wiki 节点（`obj_token`）。如果此时再用 `docs +create` 创建文档，这个新文档是完全独立的，不会出现在 Wiki 中。**正确做法是直接向 `obj_token` 指向的文档写入内容。**
+
+#### 正确流程
+
+```bash
+# 1. 创建 Wiki 子节点，获取 obj_token
+lark-cli wiki +node-create \
+  --parent-node-token "<parent_token>" \
+  --title "10｜索引构建" \
+  --format json
+# → {"data":{"node_token":"BLik...","obj_token":"VYI3dGK9doMhJUx8m7Ecqo6lnOg"}}
+
+# 2. ⭐ 用 overwrite 向 obj_token 文档写入内容（不要用 docs +create）
+lark-cli docs +update \
+  --doc "VYI3dGK9doMhJUx8m7Ecqo6lnOg" \
+  --command overwrite \
+  --doc-format markdown \
+  --content "$(cat 10_索引构建.md)" \
+  --format json
+```
+
+#### 如何确认文档 ID 是正确的
+
+```bash
+# 查看 Wiki 节点信息，确认 obj_token 就是文档 ID
+lark-cli wiki +node-list --space-token "<space_token>" --format json
+# 或直接 fetch 文档内容验证
+lark-cli docs +fetch --doc "VYI3dGK9doMhJUx8m7Ecqo6lnOg" --doc-format markdown
+# 如果返回空内容，说明文档 ID 错误
+```
+
+#### 补救方法
+
+如果不小心用 `docs +create` 创建了独立文档，可以用 `docs +delete` 删除它，然后重新用 `docs +update --command overwrite` 向 `obj_token` 写入内容。不需要重新创建 Wiki 节点。
+
+### 5.12 str_replace 换行符和前缀精确匹配
+
+#### 现象
+
+`str_replace` 返回 `degrade_code=1013`，但肉眼看起来 pattern 和文档内容一致。
+
+#### 原因 1：换行符数量不匹配
+
+飞书文档中的换行符数量可能和预期不同。例如，pattern 写了 `\n\n\n`（3 个换行）但实际内容只有 `\n\n`（2 个换行），或者反过来。
+
+**解决方案：** 先 `docs +fetch` 获取精确内容，再用 Python 检查换行符：
+
+```python
+# 检查实际换行符
+content = fetch_result  # 从 docs +fetch 获取
+for i, ch in enumerate(content):
+    if ch == '\n':
+        print(f"pos {i}: \\n, context: {repr(content[max(0,i-5):i+5])}")
+```
+
+#### 原因 2：blockquote `>` 前缀被剥离
+
+飞书在 markdown 输出中可能会剥离 blockquote 的 `>` 前缀，导致直接使用源文件中的 `>` 行作为 pattern 时匹配失败。
+
+**解决方案：** 始终从 `docs +fetch` 的输出中复制 pattern 文本，而不是从源 Markdown 文件复制。先 fetch 获取飞书实际存储的文本格式，再基于它构造 pattern。
+
+### 5.13 图片清理时 alt text 区分
+
+#### 现象
+
+用 `str_replace` 清理末尾残留图片时，把已定位到正确位置的图片也删除了。
+
+#### 原因
+
+文档末尾有两类图片标记：
+- `![img-1](media-url)` — 有 alt text（如 `img-1`），表示已通过 `str_replace` 定位到正确位置的图片
+- `![](...)` — 空 alt text，表示 `media-insert` 追加到末尾的原始图片（需要清理的）
+
+如果用 `![]` 作为 pattern 匹配，会同时匹配两类图片。
+
+#### 正确做法
+
+```bash
+# ✅ 正确：只删除空 alt text 的图片标记
+lark-cli docs +update --doc "<doc_id>" \
+  --command str_replace \
+  --doc-format markdown \
+  --pattern "![](...图片URL...)" \
+  --content ""
+
+# ❌ 错误：不要用无区分的匹配
+lark-cli docs +update --doc "<doc_id>" \
+  --command str_replace \
+  --doc-format markdown \
+  --pattern "![](...)" \
+  --content ""
+```
+
+**最佳实践：** 插入图片时使用有意义的 alt text（如 `![img-1](url)`），清理时只匹配空 alt text 的 `![](...)` 块。
+
+### 5.14 计算机休眠导致长时间操作失败
+
+#### 现象
+
+后台运行的 agent（如同时上传多个文档的图片）在执行过程中因计算机休眠而失败，报错：`API Error: Your computer went to sleep mid-response.`
+
+#### 影响
+
+- 后台 agent 无法自动恢复，需要手动重试
+- 已经上传成功的图片（`media-insert`）不会丢失，但后续的 `block_move_after` 移动操作未执行
+- 涉及大量图片的文档（如 8 张图片）最容易受影响
+
+#### 解决方案
+
+1. **避免长时间后台操作** — 对于需要多步操作（上传 → 移动）的文档，优先在主会话中逐个执行
+2. **分拆任务** — 每个文档独立处理，不要在一个 agent 中处理多个文档
+3. **重试时先检查已有状态** — 重新执行前先 `docs +fetch` 检查哪些图片已上传、哪些已移动，只处理未完成的部分
+4. **使用 `overwrite` 作为回退方案** — 如果图片移动操作复杂，可以重新 `overwrite` 整个文档内容，然后重新上传图片并移动（见 5.15）
+
+### 5.15 回退方案：`overwrite` 覆盖写入
+
+当 `str_replace` 因各种原因（特殊字符、复杂格式、多次修改后文本不一致）反复匹配失败时，可以使用 `overwrite` 命令直接覆盖整个文档内容。
+
+#### 适用场景
+
+- `str_replace` 多次重试仍匹配失败
+- 文档内容需要整体替换（如修正了大量格式问题）
+- 图片移动操作复杂，重新写入再重新定位更高效
+
+#### 命令
+
+```bash
+# 直接覆盖写入整个文档（不影响已有图片的 file_token）
+lark-cli docs +update \
+  --doc "<obj_token>" \
+  --command overwrite \
+  --doc-format markdown \
+  --content "$(cat <file.md>)" \
+  --format json
+```
+
+#### 注意
+
+- `overwrite` 会替换文档全部文本内容，但已上传的图片文件（通过 `media-insert` 上传的）不会丢失，其 `file_token` 仍然有效
+- 图片 URL 会变化，需要重新获取并插入
+- 操作后文档的 revision 会大幅增加，但不会影响后续操作
+
 ---
 
 ## 6. 检查清单
@@ -461,6 +668,7 @@ lark-cli docs +update --doc "<doc_id>" \
 
 ### 上传中
 
+- [ ] ⚠️ 确认使用的是 `wiki +node-create` 返回的 `obj_token`，而非 `docs +create` 创建的新文档 ID
 - [ ] 创建文档时使用 `--doc-format markdown`
 - [ ] 图片上传指定 `--width` 和 `--height`
 - [ ] 用 `str_replace` 在锚点文本间插入图片到正确位置（而非 `block_move_after`）
@@ -468,6 +676,8 @@ lark-cli docs +update --doc "<doc_id>" \
 - [ ] 确认"本节导图"等目录类图是否保留为 ASCII
 - [ ] 补充缺失的文本段落
 - [ ] 检查 Unicode 智能引号是否影响 str_replace 匹配
+- [ ] 检查换行符数量是否与 `docs +fetch` 输出一致
+- [ ] 清理末尾图片时区分 `![](...)`（空 alt text）和 `![img-x](...)`（有 alt text）
 
 ### 上传后
 
@@ -485,8 +695,14 @@ lark-cli docs +update --doc "<doc_id>" \
 ## 附录：常用命令速查
 
 ```bash
-# 创建文档
-lark-cli docs +create --doc-format markdown --title "标题" --content "$(cat file.md)"
+# 创建 Wiki 子节点（获取 obj_token — wiki 关联的文档 ID）
+lark-cli wiki +node-create \
+  --parent-node-token "<token>" --title "标题" --format json
+
+# ⭐ 向 wiki 关联文档写入 Markdown 内容（不要用 docs +create）
+lark-cli docs +update --doc "<obj_token>" \
+  --command overwrite --doc-format markdown \
+  --content "$(cat file.md)"
 
 # 获取文档内容
 lark-cli docs +fetch --doc "<doc_id>" --doc-format markdown

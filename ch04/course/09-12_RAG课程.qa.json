@@ -1,0 +1,231 @@
+{
+  "status": "pass",
+  "automation_status": "pass",
+  "delivery_ready": true,
+  "generated_at": "2026-10-21T23:42:34.254658+08:00",
+  "source": "/private/tmp/llm-agent-course-rag-pdf.mFMxnB",
+  "output_pdf": "/Users/haolong/极客课程/llm-agent-course/ch04/course/09-12_RAG课程.pdf",
+  "manifest_sha256": null,
+  "builder_sha256": "98c27478e56dc30949ebf23f3b215381cf3a2a8fc44133224357bb6e099a42b1",
+  "printer_sha256": "279361284d0c40c1020a0a0f3d90822514f880a0cd98059e7f4a61ba28fd88d2",
+  "pandoc": [
+    "pandoc 3.9.0.2",
+    "Features: +server +lua"
+  ],
+  "chrome": "Google Chrome 155.0.8059.41",
+  "python": "3.14.7",
+  "css_sha256": "b946b1662faadc2f997a58e3d4123f84c722890a491e2dc1e3649cb486465f76",
+  "checks": {
+    "articles_parsed": true,
+    "resources_present": true,
+    "image_occurrences_preserved": true,
+    "no_unresolved_image_tokens": true,
+    "gif_static_and_reproducible": true,
+    "pdf_has_pages": true,
+    "pdf_is_a4": true,
+    "pdf_tagging_requirement": true,
+    "pdf_text_extractable": true,
+    "visual_samples_rendered": true,
+    "outline_complete": true,
+    "toc_complete": true,
+    "pypdf_reopen": true
+  },
+  "warnings": [],
+  "preflight": {
+    "article_count": 4,
+    "markdown_bytes": 151873,
+    "source_asset_count": 0,
+    "source_asset_bytes": 0
+  },
+  "article_count": 4,
+  "article_errors": [],
+  "source_asset_count": 0,
+  "source_image_occurrences": 16,
+  "html_image_count": 16,
+  "repaired_image_tokens": 0,
+  "unresolved_image_tokens": 0,
+  "missing_images": [],
+  "gif": {
+    "mode": "representative",
+    "count": 0,
+    "unique_content_count": 0,
+    "unique_output_count": 0,
+    "failed": 0,
+    "frames": []
+  },
+  "image_optimization": {
+    "profile": "archive",
+    "optimized_asset_count": 0,
+    "source_bytes": 0,
+    "output_bytes": 0,
+    "saved_bytes": 0,
+    "assets": []
+  },
+  "intermediates": {
+    "retained": false,
+    "path": null
+  },
+  "print_log": "{\"chrome\":\"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome\",\"failed_images\":[],\"output_bytes\":7131948}",
+  "render": {
+    "mode": "single",
+    "plan": {
+      "requested": "auto",
+      "selected": "single",
+      "selection_reasons": [],
+      "thresholds": {
+        "article_count": 80,
+        "source_asset_bytes": 419430400,
+        "markdown_bytes": 8388608
+      }
+    }
+  },
+  "outline": {
+    "added": 5,
+    "skipped": 0,
+    "available": 1,
+    "toc_page": 1,
+    "article_pages": {
+      "1": 2,
+      "2": 11,
+      "3": 36,
+      "4": 52
+    },
+    "target_errors": 0
+  },
+  "toc": {
+    "link_annotations": 4,
+    "unique_article_targets": 4,
+    "missing_targets": [],
+    "unexpected_targets": [],
+    "invalid_targets": []
+  },
+  "pdf": {
+    "title": "RAG 检索与证据驱动问答",
+    "creator": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/155.0.0.0 Safari/537.36",
+    "producer": "Skia/PDF m155",
+    "creationdate": "Wed Oct 21 23:42:27 2026 CST",
+    "moddate": "Wed Oct 21 23:42:27 2026 CST",
+    "custom_metadata": "no",
+    "metadata_stream": "no",
+    "tagged": "yes",
+    "userproperties": "no",
+    "suspects": "no",
+    "form": "none",
+    "javascript": "no",
+    "pages": "72",
+    "encrypted": "no",
+    "page_size": "594.96 x 841.92 pts (A4)",
+    "page_rot": "0",
+    "file_size": "7182186 bytes",
+    "optimized": "no",
+    "pdf_version": "1.3",
+    "pdf_image_objects": 16,
+    "embedded_fonts": [
+      "AAAAAA+.SFNS-Regular_wdth_opsz26AA9F_GRAD_wght2BC0000",
+      "BAAAAA+PingFangSC-Semibold",
+      "CAAAAA+.SFNS-Regular_wdth_opsz12AA9F_GRAD_wght",
+      "DAAAAA+PingFangSC-Regular",
+      "EAAAAA+.SFNS-Regular",
+      "FAAAAA+Times-Roman",
+      "GAAAAA+.SFNS-Regular",
+      "HAAAAA+NotoSansSC",
+      "IAAAAA+.SFNS-Regular_wdth_opsz1AAA9F_GRAD_wght2BC0000",
+      "JAAAAA+NotoSansSC",
+      "KAAAAA+Menlo-Regular",
+      "LAAAAA+.SFNS-Bold",
+      "MAAAAA+.SFNS-Regular_wdth_opsz140000_GRAD_wght2BC0000",
+      "NAAAAA+.SFNS-Regular",
+      "OAAAAA+.SFNS-Bold",
+      "PAAAAA+.SFNS-Bold",
+      "QAAAAA+.SFNS-Bold",
+      "RAAAAA+Menlo-Regular",
+      "SAAAAA+Menlo-Regular",
+      "TAAAAA+.SFNS-Regular",
+      "UAAAAA+Menlo-Regular",
+      "VAAAAA+HiraginoSans-W3",
+      "WAAAAA+Menlo-Bold",
+      "XAAAAA+Menlo-Bold",
+      "YAAAAA+Menlo-Bold"
+    ],
+    "file_size_bytes": 7182186,
+    "sha256": "1f62a93dc1fce5c4738c514546438ec18f20d9c9c8ac530aeca1b41f6d64efde",
+    "pypdf_reopen": {
+      "status": "pass",
+      "pages": 72
+    },
+    "qpdf_check": {
+      "available": false,
+      "status": "not_run"
+    }
+  },
+  "visual_qa": {
+    "required": true,
+    "status": "pass",
+    "reviewed_at": "2026-10-21T23:45:17.664218+08:00",
+    "reviewer": "haolong",
+    "note": "已检查封面、目录、首篇、表格、代码、Dify 截图、中段及末页；未发现裁切、重叠、乱码或图片加载异常。",
+    "rendered_pages": [
+      "/Users/haolong/极客课程/llm-agent-course/ch04/course/09-12_RAG课程.qa-pages/page-0001.png",
+      "/Users/haolong/极客课程/llm-agent-course/ch04/course/09-12_RAG课程.qa-pages/page-0002.png",
+      "/Users/haolong/极客课程/llm-agent-course/ch04/course/09-12_RAG课程.qa-pages/page-0003.png",
+      "/Users/haolong/极客课程/llm-agent-course/ch04/course/09-12_RAG课程.qa-pages/page-0017.png",
+      "/Users/haolong/极客课程/llm-agent-course/ch04/course/09-12_RAG课程.qa-pages/page-0025.png",
+      "/Users/haolong/极客课程/llm-agent-course/ch04/course/09-12_RAG课程.qa-pages/page-0033.png",
+      "/Users/haolong/极客课程/llm-agent-course/ch04/course/09-12_RAG课程.qa-pages/page-0048.png",
+      "/Users/haolong/极客课程/llm-agent-course/ch04/course/09-12_RAG课程.qa-pages/page-0056.png",
+      "/Users/haolong/极客课程/llm-agent-course/ch04/course/09-12_RAG课程.qa-pages/page-0064.png",
+      "/Users/haolong/极客课程/llm-agent-course/ch04/course/09-12_RAG课程.qa-pages/page-0072.png"
+    ]
+  },
+  "articles": [
+    {
+      "index": 1,
+      "folder": "09_RAG全景.md",
+      "expected_assets": 0,
+      "source_occurrences": 0,
+      "source_assets": 0,
+      "html_images": 0,
+      "repaired_images": 0,
+      "unresolved_image_tokens": 0,
+      "missing_images": [],
+      "error": ""
+    },
+    {
+      "index": 2,
+      "folder": "10_索引构建.md",
+      "expected_assets": 0,
+      "source_occurrences": 5,
+      "source_assets": 5,
+      "html_images": 5,
+      "repaired_images": 0,
+      "unresolved_image_tokens": 0,
+      "missing_images": [],
+      "error": ""
+    },
+    {
+      "index": 3,
+      "folder": "11_混合检索.md",
+      "expected_assets": 0,
+      "source_occurrences": 3,
+      "source_assets": 3,
+      "html_images": 3,
+      "repaired_images": 0,
+      "unresolved_image_tokens": 0,
+      "missing_images": [],
+      "error": ""
+    },
+    {
+      "index": 4,
+      "folder": "12_证据驱动的RAG问答.md",
+      "expected_assets": 0,
+      "source_occurrences": 8,
+      "source_assets": 8,
+      "html_images": 8,
+      "repaired_images": 0,
+      "unresolved_image_tokens": 0,
+      "missing_images": [],
+      "error": ""
+    }
+  ],
+  "finalized_at": "2026-10-21T23:45:17.664218+08:00"
+}
