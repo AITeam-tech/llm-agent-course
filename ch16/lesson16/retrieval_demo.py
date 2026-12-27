@@ -3,6 +3,7 @@
 import argparse
 import json
 import re
+from collections import Counter
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -39,6 +40,12 @@ class Rule:
 
 
 @dataclass(frozen=True)
+class RuleIndex:
+    rules: dict[str, Rule]
+    postings: dict[str, list[str]]
+
+
+@dataclass(frozen=True)
 class Order:
     order_no: str
     product_type: str
@@ -60,13 +67,30 @@ def load_rules(path: Path = RULE_FILE) -> list[Rule]:
     return rules
 
 
-def retrieve(query: str, rules: list[Rule]) -> tuple[list[str], list[str], list[str]]:
-    terms = [term for term in KEYWORDS if term in query]
-    matches = [(rule.rule_id, sum(term in rule.title + rule.text for term in terms)) for rule in rules]
-    keyword = [rule_id for rule_id, score in sorted(matches, key=lambda pair: -pair[1]) if score]
+def build_index(rules: list[Rule]) -> RuleIndex:
+    by_id = {rule.rule_id: rule for rule in rules}
+    postings: dict[str, list[str]] = {}
+    for rule in rules:
+        text = f"{rule.title}\n{rule.text}"
+        for term in KEYWORDS:
+            if term in text:
+                postings.setdefault(term, []).append(rule.rule_id)
+    return RuleIndex(by_id, postings)
+
+
+def retrieve(query: str, index: RuleIndex) -> tuple[list[str], list[str], list[str]]:
+    counts: Counter[str] = Counter()
+    for term in KEYWORDS:
+        if term in query:
+            counts.update(index.postings.get(term, ()))
+    keyword = sorted(
+        (rule_id for rule_id in index.rules if rule_id in counts),
+        key=counts.__getitem__,
+        reverse=True,
+    )
+
     semantic_record = next((ids for phrase, ids in SEMANTIC_REPLAY.items() if phrase in query), ())
-    available = {rule.rule_id for rule in rules}
-    semantic = [rule_id for rule_id in semantic_record if rule_id in available]
+    semantic = [rule_id for rule_id in semantic_record if rule_id in index.rules]
 
     scores: dict[str, float] = {}
     for ranking in (keyword, semantic):
@@ -81,19 +105,18 @@ def pick_rule(order: Order) -> Optional[str]:
     return {"in_stock": "stock", "custom": "custom"}.get(order.product_type)
 
 
-def explain(question: str, order: Order, rules: list[Rule]) -> dict:
+def explain(question: str, order: Order, index: RuleIndex) -> dict:
     # 此入口处理已识别为发货咨询的当前订单，沿用上游确认好的商品类型。
     product_name = PRODUCT_NAMES.get(order.product_type, "类型待核实的")
     query = question
     if question.strip("？?。 ") in ("那这单呢", "那这笔呢"):
         query = f"这笔{product_name}订单的发货时间"
-    keyword, semantic, candidates = retrieve(query, rules)
-    by_id = {rule.rule_id: rule for rule in rules}
+    keyword, semantic, candidates = retrieve(query, index)
     target = pick_rule(order)
     exclusions = {}
     evidence = None
     for rule_id in candidates:
-        rule = by_id[rule_id]
+        rule = index.rules[rule_id]
         if rule.product_type != order.product_type:
             exclusions[rule_id] = "商品类型不符"
         elif rule_id != target:
@@ -126,7 +149,7 @@ def explain(question: str, order: Order, rules: list[Rule]) -> dict:
         result["reply"] += "暂时没找到适用的发货规则，还不能确认发货时间。"
     elif target == "presale_notice" and order.published_date:
         result["deadline"] = order.published_date.isoformat()
-        result["reply"] += f"按商品页公示，这单的发货日期是{order.published_date:%m月%d日}发货。"
+        result["reply"] += f"按商品页公示，这单的发货日期是{order.published_date.month}月{order.published_date.day}日。"
     elif target in ("stock", "presale_balance") and order.paid_at:
         amount, unit = re.search(r"(\d+) (天|小时)", evidence.text).groups()
         duration = timedelta(days=int(amount)) if unit == "天" else timedelta(hours=int(amount))
@@ -151,7 +174,7 @@ def explain(question: str, order: Order, rules: list[Rule]) -> dict:
     return result
 
 
-def replay(case: str) -> dict:
+def replay(case: str, index: Optional[RuleIndex] = None) -> dict:
     base = Order(
         "00180624",
         "presale",
@@ -167,21 +190,41 @@ def replay(case: str) -> dict:
         "no_rule": base,
         "custom": replace(base, product_type="custom", design_confirmed_on=date(2026, 12, 21)),
     }
-    rules = [] if case == "no_rule" else load_rules()
+    if case == "no_rule":
+        index = build_index([])
+    elif index is None:
+        index = build_index(load_rules())
     question = {
         "filter": "我买的苹果什么时候发货？",
         "balance": "还要等多久才寄出？",
     }.get(case, "那这单呢？")
-    return explain(question, orders[case], rules)
+    return explain(question, orders[case], index)
+
+
+CASES = ("published", "balance", "filter", "unknown", "no_payment", "no_rule", "custom")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--case", choices=("published", "balance", "filter", "unknown", "no_payment", "no_rule", "custom"))
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--case", choices=CASES)
+    mode.add_argument("--show-index", action="store_true", help="查看规则片段和关键词倒排表")
     args = parser.parse_args()
-    cases = (args.case,) if args.case else ("published", "balance", "filter", "unknown", "no_payment", "no_rule", "custom")
-    for case in cases:
-        print(json.dumps({"case": case, **replay(case)}, ensure_ascii=False, indent=2))
+
+    index = build_index(load_rules())
+    if args.show_index:
+        snapshot = {
+            "rules": {
+                rule_id: {"product_type": rule.product_type, "source": rule.source, "text": rule.text}
+                for rule_id, rule in index.rules.items()
+            },
+            "postings": index.postings,
+        }
+        print(json.dumps(snapshot, ensure_ascii=False, indent=2))
+        return
+
+    for case in (args.case,) if args.case else CASES:
+        print(json.dumps({"case": case, **replay(case, index)}, ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":

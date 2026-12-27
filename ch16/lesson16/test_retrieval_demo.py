@@ -1,6 +1,6 @@
 import unittest
 
-from lesson16.retrieval_demo import load_rules, replay
+from lesson16.retrieval_demo import build_index, load_rules, replay, retrieve
 
 
 class ShippingRuleTests(unittest.TestCase):
@@ -10,6 +10,14 @@ class ShippingRuleTests(unittest.TestCase):
         self.assertIn("没有单独公示", balance.text)
         self.assertIn("尾款支付成功后 7 天内", balance.text)
         self.assertIn("预售尾款时效", balance.source)
+
+    def test_index_links_keywords_to_retrievable_rule_ids(self):
+        index = build_index(load_rules())
+        self.assertEqual(index.postings["尾款"], ["presale_balance"])
+        self.assertEqual(index.postings["预售"], ["presale_notice", "presale_balance"])
+        keyword, _, _ = retrieve("尾款", index)
+        self.assertEqual(keyword, ["presale_balance"])
+        self.assertEqual(index.rules[keyword[0]].product_type, "presale")
 
     def test_published_date_wins_even_when_payment_time_exists(self):
         result = replay("published")
